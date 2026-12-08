@@ -29,9 +29,9 @@ constexpr uint16_t kDigitGlyphs[10] = {
     0b111'101'111'001'111,  // 9
 };
 
-SDL_Rect to_sdl_rect(const sf2::core::Rect& r) {
+SDL_Rect to_screen_rect(const sf2::core::Rect& r, int cam_x) {
     return SDL_Rect{
-        sf2::core::to_px(r.x),
+        sf2::core::to_px(r.x) - cam_x,
         sf2::core::to_px(r.y),
         sf2::core::to_px(r.w),
         sf2::core::to_px(r.h)
@@ -70,13 +70,18 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
             const sf2::core::MoveDef& m = sf2::core::get_move_def(f.current_move);
             const bool active = (f.action_frame >= m.startup_frames) &&
                                 (f.action_frame < static_cast<uint16_t>(m.startup_frames + m.active_frames));
-            if (f.current_move == sf2::core::MoveId::Hadouken) {
-                return 9;
+            switch (f.current_move) {
+                case sf2::core::MoveId::Hadouken:    return 9;
+                case sf2::core::MoveId::Shoryuken:   return 14;
+                case sf2::core::MoveId::Tatsumaki:   return 15;
+                case sf2::core::MoveId::StandKick:
+                case sf2::core::MoveId::JumpKick:    return 13;
+                case sf2::core::MoveId::CrouchKick:  return active ? 8 : 4;
+                case sf2::core::MoveId::CrouchPunch: return active ? 7 : 4;
+                case sf2::core::MoveId::JumpPunch:   return 7;
+                case sf2::core::MoveId::Throw:       return 9;
+                default:                             return active ? 7 : 6;
             }
-            if (f.current_move == sf2::core::MoveId::CrouchKick) {
-                return active ? 8 : 4;
-            }
-            return active ? 7 : 6;
         }
         case sf2::core::FighterAction::WalkForward:
         case sf2::core::FighterAction::WalkBack:
@@ -91,6 +96,7 @@ void draw_fighter_sprite(
     SDL_Renderer* r,
     SDL_Texture* sheet,
     const sf2::core::FighterState& f,
+    int cam_x,
     bool hitstop_flash
 ) {
     if (!sheet) {
@@ -104,7 +110,7 @@ void draw_fighter_sprite(
         kCellSize
     };
 
-    const int fx = sf2::core::to_px(f.x);
+    const int fx = sf2::core::to_px(f.x) - cam_x;
     const int fy = sf2::core::to_px(f.y);
     const bool flip_left = (f.facing < 0);
 
@@ -134,9 +140,9 @@ void draw_fighter_sprite(
     );
 }
 
-void draw_hitbox_overlay(SDL_Renderer* r, const sf2::core::FighterState& f) {
-    const SDL_Rect hurt = to_sdl_rect(sf2::core::sim_get_hurtbox(f));
-    const SDL_Rect push = to_sdl_rect(sf2::core::sim_get_pushbox(f));
+void draw_hitbox_overlay(SDL_Renderer* r, const sf2::core::FighterState& f, int cam_x) {
+    const SDL_Rect hurt = to_screen_rect(sf2::core::sim_get_hurtbox(f), cam_x);
+    const SDL_Rect push = to_screen_rect(sf2::core::sim_get_pushbox(f), cam_x);
 
     SDL_SetRenderDrawColor(r, 45, 145, 255, 95);
     SDL_RenderFillRect(r, &hurt);
@@ -148,7 +154,7 @@ void draw_hitbox_overlay(SDL_Renderer* r, const sf2::core::FighterState& f) {
 
     sf2::core::Rect hitbox;
     if (sf2::core::sim_get_active_hitbox(f, hitbox)) {
-        const SDL_Rect hb = to_sdl_rect(hitbox);
+        const SDL_Rect hb = to_screen_rect(hitbox, cam_x);
         SDL_SetRenderDrawColor(r, 240, 45, 55, 120);
         SDL_RenderFillRect(r, &hb);
         SDL_SetRenderDrawColor(r, 255, 95, 95, 255);
@@ -181,7 +187,7 @@ void draw_hud(
     SDL_RenderDrawRect(r, &p1_bg);
 
     // P2 health bar
-    const int p2_x = sf2::core::kStageWidth - kMarginX - kBarW;
+    const int p2_x = sf2::core::kViewportWidth - kMarginX - kBarW;
     const int p2_fill = (state.fighters[1].health * kBarW) / sf2::core::kMaxHealth;
     SDL_Rect p2_bg{p2_x, kBarY, kBarW, kBarH};
     SDL_SetRenderDrawColor(r, 155, 28, 34, 240);
@@ -198,15 +204,15 @@ void draw_hud(
     const int seconds = static_cast<int>((state.round_timer_frames + 59) / 60);
     const int clamped_sec = (seconds > 99) ? 99 : seconds;
     SDL_SetRenderDrawColor(r, 20, 18, 28, 220);
-    draw_digit(r, clamped_sec / 10, sf2::core::kStageWidth / 2 - 13, 13, 3);
-    draw_digit(r, clamped_sec % 10, sf2::core::kStageWidth / 2 + 5, 13, 3);
+    draw_digit(r, clamped_sec / 10, sf2::core::kViewportWidth / 2 - 13, 13, 3);
+    draw_digit(r, clamped_sec % 10, sf2::core::kViewportWidth / 2 + 5, 13, 3);
     SDL_SetRenderDrawColor(r, 255, 232, 85, 255);
-    draw_digit(r, clamped_sec / 10, sf2::core::kStageWidth / 2 - 14, 12, 3);
-    draw_digit(r, clamped_sec % 10, sf2::core::kStageWidth / 2 + 4, 12, 3);
+    draw_digit(r, clamped_sec / 10, sf2::core::kViewportWidth / 2 - 14, 12, 3);
+    draw_digit(r, clamped_sec % 10, sf2::core::kViewportWidth / 2 + 4, 12, 3);
 
     // Round over banner
     if (state.round_over != 0) {
-        SDL_Rect banner{sf2::core::kStageWidth / 2 - 52, 42, 104, 12};
+        SDL_Rect banner{sf2::core::kViewportWidth / 2 - 52, 42, 104, 12};
         if (state.round_over == 1) {
             SDL_SetRenderDrawColor(r, 60, 155, 255, 225);
         } else if (state.round_over == 2) {
@@ -227,14 +233,14 @@ void draw_hud(
         } else {
             SDL_SetRenderDrawColor(r, active ? 245 : 90, active ? 110 : 45, active ? 80 : 40, 230);
         }
-        SDL_Rect dot{sf2::core::kStageWidth - 62 + i * 16, sf2::core::kStageHeight - 14, 10, 7};
+        SDL_Rect dot{sf2::core::kViewportWidth - 62 + i * 16, sf2::core::kViewportHeight - 14, 10, 7};
         SDL_RenderFillRect(r, &dot);
     }
 
     // Tiny green dot when hitbox overlay is active
     if (show_hitboxes) {
         SDL_SetRenderDrawColor(r, 80, 235, 120, 240);
-        SDL_Rect dbg{16, sf2::core::kStageHeight - 14, 10, 7};
+        SDL_Rect dbg{16, sf2::core::kViewportHeight - 14, 10, 7};
         SDL_RenderFillRect(r, &dbg);
     }
 }
@@ -248,10 +254,13 @@ void render_match_frame(
     sf2::platform::DummyMode dummy_mode,
     bool show_hitboxes
 ) {
-    // 1. Stage background
+    const int cam_x = sf2::core::to_px(state.camera_x);
+
+    // 1. Stage background with smooth parallax scroll across 768px arena
     if (assets.stage) {
-        SDL_Rect full{0, 0, sf2::core::kStageWidth, sf2::core::kStageHeight};
-        SDL_RenderCopy(renderer, assets.stage, nullptr, &full);
+        const int parallax_shift = -(cam_x - (sf2::core::kStageWidth - sf2::core::kViewportWidth) / 2) / 3;
+        SDL_Rect bg_dst{parallax_shift - 60, 0, sf2::core::kViewportWidth + 120, sf2::core::kViewportHeight};
+        SDL_RenderCopy(renderer, assets.stage, nullptr, &bg_dst);
     } else {
         SDL_SetRenderDrawColor(renderer, 18, 22, 34, 255);
         SDL_RenderClear(renderer);
@@ -262,8 +271,8 @@ void render_match_frame(
     const int first = (state.fighters[0].action == sf2::core::FighterAction::Attack) ? 1 : 0;
     const int second = 1 - first;
 
-    draw_fighter_sprite(renderer, assets.fighters[first], state.fighters[first], hitstop_flash);
-    draw_fighter_sprite(renderer, assets.fighters[second], state.fighters[second], hitstop_flash);
+    draw_fighter_sprite(renderer, assets.fighters[first], state.fighters[first], cam_x, hitstop_flash);
+    draw_fighter_sprite(renderer, assets.fighters[second], state.fighters[second], cam_x, hitstop_flash);
 
     // 3. Projectiles (Hadouken)
     for (uint8_t i = 0; i < sf2::core::kMaxProjectiles; ++i) {
@@ -271,7 +280,7 @@ void render_match_frame(
         if (!p.active) {
             continue;
         }
-        const SDL_Rect box = to_sdl_rect(sf2::core::sim_get_projectile_box(p));
+        const SDL_Rect box = to_screen_rect(sf2::core::sim_get_projectile_box(p), cam_x);
         if (assets.hadouken) {
             const int fidx = static_cast<int>((state.frame / 4) % 2);
             SDL_Rect src{fidx * 32, 0, 32, 32};
@@ -294,8 +303,8 @@ void render_match_frame(
 
     // 4. Optional Debug Hitbox Overlay (toggled via L + R)
     if (show_hitboxes) {
-        draw_hitbox_overlay(renderer, state.fighters[0]);
-        draw_hitbox_overlay(renderer, state.fighters[1]);
+        draw_hitbox_overlay(renderer, state.fighters[0], cam_x);
+        draw_hitbox_overlay(renderer, state.fighters[1], cam_x);
     }
 
     // 5. HUD

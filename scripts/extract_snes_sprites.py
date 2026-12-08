@@ -2,8 +2,11 @@
 """Extracts real 4bpp SNES fighter sprites directly from a Street Fighter II Turbo (USA) .sfc ROM
 and builds 512x512 (4x4 grid of 128x128) spritesheets compatible with sf2_turbo_psp.
 
+Supports Ryu & Ken (full 16-frame Shoto sheets) and all 12 SF2 Turbo fighters (DMA + OAM tables).
+
 Usage:
     python3 scripts/extract_snes_sprites.py --rom "/path/to/Street Fighter II Turbo (USA).sfc"
+    python3 scripts/extract_snes_sprites.py --rom "/path/to/rom.sfc" --fighter all
 """
 
 import argparse
@@ -16,22 +19,37 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(ROOT, "assets")
 
 # Verified HiROM offsets for Street Fighter II Turbo (USA).sfc (unheadered 2.5 MiB)
-RYU_DMA_TABLE = 0x040043
-RYU_OAM_TABLE = 0x0E0000
-PAL_RYU_SKIN  = 0x0FC160
-PAL_RYU_GI    = 0x0FF520
-PAL_KEN_BASE  = 0x0FC2E0
+PAL_RYU_SKIN = 0x0FC160
+PAL_RYU_GI   = 0x0FF520
+PAL_KEN_BASE = 0x0FC2E0
 
-# Mapping from our engine's 13 animation slots (0..12) to SNES SF2T Ryu/Ken frame IDs:
-#  0: Idle_0, 1: Idle_1, 2: Walk_0, 3: Walk_1, 4: Crouch, 5: Jump,
-#  6: StandPunch startup, 7: StandPunch active, 8: CrouchKick active,
-#  9: Hadouken, 10: Blockstun, 11: Hitstun, 12: Knockdown
-ENGINE_FRAME_MAP = [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71]
+# All 12 fighters' DMA (Bank 0x04) & OAM (Bank 0x0E..0x0F) tables + portrait/base palette offsets
+FIGHTERS = {
+    "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC160},
+    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC1A0},
+    "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC200},
+    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC260},
+    "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC2E0},
+    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC320},
+    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC380},
+    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC3E0},
+    "balrog":  {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC440},
+    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FC4A0},
+    "vega":    {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FC500},
+    "bison":   {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FC560},
+}
+
+# 16-frame Shoto mapping (4x4 grid of 128x128 = 512x512):
+#  0: Idle_0, 1: Idle_1, 2: Walk_0, 3: Walk_1,
+#  4: Crouch, 5: Jump, 6: StandPunch startup, 7: StandPunch active,
+#  8: CrouchKick active, 9: Hadouken, 10: Blockstun, 11: Hitstun,
+# 12: Knockdown, 13: StandKick / JumpKick, 14: Shoryuken, 15: Tatsumaki
+SHOTO_FRAME_MAP = [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94]
 
 CELL_SIZE = 128
 SHEET_COLS = 4
-ANCHOR_X = 48   # Fighter horizontal center (facing right)
-ANCHOR_Y = 120  # Fighter feet baseline
+ANCHOR_X = 48
+ANCHOR_Y = 120
 
 
 def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
@@ -71,37 +89,34 @@ def scale_bgr555(w: int, factor: float) -> int:
     return r | (g << 5) | (b << 10)
 
 
-def build_ryu_palette(rom: bytes) -> list[tuple[int, int, int, int]]:
-    w_skin = struct.unpack_from("<16H", rom, PAL_RYU_SKIN)
-    w_gi = struct.unpack_from("<16H", rom, PAL_RYU_GI)
-    words = [
-        0x0000,
-        w_skin[1], w_skin[2], w_skin[3], w_skin[4], w_skin[5], w_skin[6],
-        w_skin[12],  # bright red headband
-        w_gi[8], w_gi[9], w_gi[10], w_gi[11], w_gi[12], w_gi[13],  # 6-shade white->gray gi
-        w_skin[13],  # dark red headband
-        0x0842,      # dark outline
-    ]
-    return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
+def build_palette(rom: bytes, name: str) -> list[tuple[int, int, int, int]]:
+    if name == "ryu":
+        w_skin = struct.unpack_from("<16H", rom, PAL_RYU_SKIN)
+        w_gi = struct.unpack_from("<16H", rom, PAL_RYU_GI)
+        words = [
+            0x0000,
+            w_skin[1], w_skin[2], w_skin[3], w_skin[4], w_skin[5], w_skin[6],
+            w_skin[12],
+            w_gi[8], w_gi[9], w_gi[10], w_gi[11], w_gi[12], w_gi[13],
+            w_skin[13],
+            0x0842,
+        ]
+        return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
 
+    if name == "ken":
+        w_ken = struct.unpack_from("<16H", rom, PAL_KEN_BASE)
+        gi0, gi1, gi2, gi3 = w_ken[7], w_ken[8], w_ken[9], w_ken[10]
+        words = [
+            0x0000,
+            w_ken[1], w_ken[2], w_ken[3], w_ken[4], w_ken[5], w_ken[6],
+            w_ken[13],
+            gi0, gi1, gi2, gi3, scale_bgr555(gi3, 0.72), scale_bgr555(gi3, 0.45),
+            w_ken[14],
+            0x0842,
+        ]
+        return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
 
-def build_ken_palette(rom: bytes) -> list[tuple[int, int, int, int]]:
-    w_ken = struct.unpack_from("<16H", rom, PAL_KEN_BASE)
-    # 6-shade crimson red gi derived from Ken's ROM palette (indices 7..10)
-    gi0 = w_ken[7]
-    gi1 = w_ken[8]
-    gi2 = w_ken[9]
-    gi3 = w_ken[10]
-    gi4 = scale_bgr555(gi3, 0.72)
-    gi5 = scale_bgr555(gi3, 0.45)
-    words = [
-        0x0000,
-        w_ken[1], w_ken[2], w_ken[3], w_ken[4], w_ken[5], w_ken[6],
-        w_ken[13],  # bright blonde hair/band
-        gi0, gi1, gi2, gi3, gi4, gi5,  # 6-shade crimson gi
-        w_ken[14],  # darker blonde hair/band
-        0x0842,     # dark outline
-    ]
+    words = struct.unpack_from("<16H", rom, FIGHTERS[name]["pal"])
     return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
 
 
@@ -149,9 +164,6 @@ def render_snes_frame(
     frame_id: int,
     pal: list[tuple[int, int, int, int]],
 ) -> tuple[dict[tuple[int, int], tuple[int, int, int, int]], int]:
-    """Renders a single SNES metasprite frame flipped to face RIGHT.
-    Returns (pixels_dict[(x, y)] -> rgba, max_y_feet) in sprite-local coordinates.
-    """
     vram = build_frame_vram(rom, dma_base, frame_id)
     rel = struct.unpack_from("<H", rom, oam_base + frame_id * 2)[0]
     pos = oam_base + rel
@@ -185,7 +197,6 @@ def render_snes_frame(
                         continue
                     px = (size - 1 - (sx + x)) if hflip else (sx + x)
                     py = (size - 1 - (sy + y)) if vflip else (sy + y)
-                    # Native SNES sprites face LEFT; mirror X so engine sprites face RIGHT.
                     gx = -(dx + px)
                     gy = dy + py
                     pixels[(gx, gy)] = pal[ci]
@@ -195,28 +206,26 @@ def render_snes_frame(
     return pixels, max_y
 
 
-def extract_fighter_sheet(
-    rom: bytes,
-    out_path: str,
-    pal: list[tuple[int, int, int, int]],
-) -> None:
+def extract_fighter_sheet(rom: bytes, name: str, out_path: str) -> None:
+    info = FIGHTERS[name]
+    pal = build_palette(rom, name)
+    frame_map = SHOTO_FRAME_MAP if name in ("ryu", "ken") else list(range(16))
+
     sheet_w = CELL_SIZE * SHEET_COLS
     sheet_h = CELL_SIZE * SHEET_COLS
     buf = bytearray(sheet_w * sheet_h * 4)
 
-    for slot_idx, snes_fid in enumerate(ENGINE_FRAME_MAP):
-        pixels, max_y = render_snes_frame(rom, RYU_DMA_TABLE, RYU_OAM_TABLE, snes_fid, pal)
+    for slot_idx, snes_fid in enumerate(frame_map):
+        pixels, max_y = render_snes_frame(rom, info["dma"], info["oam"], snes_fid, pal)
         if not pixels:
             continue
 
         ox = (slot_idx % SHEET_COLS) * CELL_SIZE
         oy = (slot_idx // SHEET_COLS) * CELL_SIZE
 
-        # Align fighter feet cleanly to ANCHOR_Y (120) inside the 128x128 cell
         y_shift = ANCHOR_Y - max_y
-        # Keep Jump (slot 5) slightly lifted visually
-        if slot_idx == 5:
-            y_shift -= 12
+        if slot_idx in (5, 14, 15):  # Aerial poses (Jump, Shoryuken, Tatsumaki)
+            y_shift -= 10
 
         for (gx, gy), rgba in pixels.items():
             cx = ANCHOR_X + gx
@@ -226,12 +235,17 @@ def extract_fighter_sheet(
                 buf[dst : dst + 4] = bytes(rgba)
 
     write_png(out_path, sheet_w, sheet_h, buf)
-    print(f"[OK] Extracted {out_path} ({len(ENGINE_FRAME_MAP)} real SNES frames)")
+    print(f"[OK] Extracted {name:8s} -> {out_path} ({len(frame_map)} SNES frames)")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Extract real SNES SF2 Turbo sprites from .sfc ROM")
     parser.add_argument("--rom", required=True, help="Path to Street Fighter II Turbo (USA).sfc")
+    parser.add_argument(
+        "--fighter",
+        default="shoto",
+        help="Fighter name (ryu, ken, guile, chunli, ...), 'shoto' (ryu+ken), or 'all' (12 fighters)",
+    )
     args = parser.parse_args()
 
     if not os.path.isfile(args.rom):
@@ -241,22 +255,24 @@ def main() -> int:
     with open(args.rom, "rb") as f:
         rom = f.read()
 
-    # Strip optional 512-byte copier header if present
     if len(rom) % 1024 == 512:
         rom = rom[512:]
-
-    if len(rom) < 0x200000:
-        print(f"[ERRO] Tamanho de ROM invalido: {len(rom)} bytes", file=sys.stderr)
-        return 1
 
     title = rom[0xFFC0 : 0xFFC0 + 21].decode("ascii", errors="ignore").strip()
     print(f"[INFO] ROM detectada: '{title}' ({len(rom)} bytes)")
 
-    ryu_pal = build_ryu_palette(rom)
-    ken_pal = build_ken_palette(rom)
+    if args.fighter == "shoto":
+        targets = ["ryu", "ken"]
+    elif args.fighter == "all":
+        targets = list(FIGHTERS.keys())
+    elif args.fighter in FIGHTERS:
+        targets = [args.fighter]
+    else:
+        print(f"[ERRO] Lutador desconhecido: {args.fighter}", file=sys.stderr)
+        return 1
 
-    extract_fighter_sheet(rom, os.path.join(ASSETS, "fighters", "ryu.png"), ryu_pal)
-    extract_fighter_sheet(rom, os.path.join(ASSETS, "fighters", "ken.png"), ken_pal)
+    for name in targets:
+        extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}.png"))
     return 0
 
 

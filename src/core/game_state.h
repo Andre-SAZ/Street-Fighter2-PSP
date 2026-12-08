@@ -9,17 +9,20 @@
 
 namespace sf2::core {
 
-// Native PSP 480x272 stage dimensions (1:1 crisp logical pixels).
-inline constexpr int32_t kStageWidth = 480;
+// Native PSP 480x272 viewport over a classic scrolling 768px-wide SF2 arena.
+inline constexpr int32_t kViewportWidth = 480;
+inline constexpr int32_t kViewportHeight = 272;
+inline constexpr int32_t kStageWidth = 768;
 inline constexpr int32_t kStageHeight = 272;
-inline constexpr Fixed kStageLeftWall = to_fixed(20);
-inline constexpr Fixed kStageRightWall = to_fixed(460);
+inline constexpr Fixed kStageLeftWall = to_fixed(24);
+inline constexpr Fixed kStageRightWall = to_fixed(kStageWidth - 24);
+inline constexpr Fixed kMaxFighterSeparation = to_fixed(432);
 inline constexpr Fixed kGroundY = to_fixed(236);
 
 inline constexpr int16_t kMaxHealth = 1000;
 inline constexpr uint16_t kRoundTimerFrames = 99 * 60;
 inline constexpr uint8_t kMaxProjectiles = 4;
-inline constexpr uint8_t kMaxMoveSlots = 4;
+inline constexpr uint8_t kMaxMoveSlots = 10;
 
 enum AudioEventBit : uint16_t {
     kSfxWhiff    = 1u << 0,
@@ -57,6 +60,8 @@ struct FighterState {
     bool move_hit_connected = false;
     bool crouching = false;
     uint8_t stun_frames = 0;
+    uint8_t knockdown_frames = 0;
+    uint8_t wakeup_invuln = 0;
 
     InputBuffer input_buffer = {};
     MoveId move_slots[kMaxMoveSlots] = {};
@@ -91,7 +96,9 @@ struct GameState {
     uint16_t round_timer_frames = kRoundTimerFrames;
     uint16_t audio_events = 0;  // Cleared every sim_step; read by platform audio layer
     uint8_t hitstop_frames = 0;
-    uint8_t round_over = 0;  // 0 = ongoing, 1 = P1 wins, 2 = P2 wins, 3 = draw
+    uint8_t round_over = 0;     // 0 = ongoing, 1 = P1 wins, 2 = P2 wins, 3 = draw
+
+    Fixed camera_x = 0;         // Left edge of 480px viewport in world coordinates
 
     FighterState fighters[2] = {};
     ProjectileState projectiles[kMaxProjectiles] = {};

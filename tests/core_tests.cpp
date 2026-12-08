@@ -118,13 +118,54 @@ void test_standing_and_crouching_block() {
 void test_auto_facing_crossup() {
     GameState state;
     sim_init(state);
-    state.fighters[0].x = to_fixed(350);
-    state.fighters[1].x = to_fixed(150);
+    state.fighters[0].x = to_fixed(480);
+    state.fighters[1].x = to_fixed(280);
 
     sim_step(state, InputFrame{}, InputFrame{});
 
     CHECK(state.fighters[0].facing == -1, "P1 must auto-face left when right of P2");
     CHECK(state.fighters[1].facing == 1, "P2 must auto-face right when left of P1");
+}
+
+void test_shoryuken_tatsumaki_throw_and_camera() {
+    GameState state;
+    sim_init(state);
+
+    // 1. Shoryuken (→, ↓, ↘ + LP)
+    sim_step(state, InputFrame{kDirRight}, InputFrame{});
+    sim_step(state, InputFrame{kDirDown}, InputFrame{});
+    sim_step(state, InputFrame{kDirDown | kDirRight | kBtnLP}, InputFrame{});
+    CHECK(state.fighters[0].current_move == MoveId::Shoryuken,
+          "DP + LP must trigger MoveId::Shoryuken");
+
+    // 2. Tatsumaki (↓, ↙, ← + LK)
+    sim_init(state);
+    sim_step(state, InputFrame{kDirDown}, InputFrame{});
+    sim_step(state, InputFrame{kDirDown | kDirLeft}, InputFrame{});
+    sim_step(state, InputFrame{kDirLeft | kBtnLK}, InputFrame{});
+    CHECK(state.fighters[0].current_move == MoveId::Tatsumaki,
+          "QCB + LK must trigger MoveId::Tatsumaki");
+
+    // 3. Unblockable Close Throw vs blocking defender
+    sim_init(state);
+    state.fighters[0].x = to_fixed(360);
+    state.fighters[1].x = to_fixed(396);
+    sim_step(state, InputFrame{kDirRight | kBtnHP}, InputFrame{kDirRight});
+    for (int i = 0; i < 8; ++i) {
+        sim_step(state, InputFrame{}, InputFrame{kDirRight});
+    }
+    CHECK(state.fighters[1].health < kMaxHealth,
+          "Close Throw must beat standing block");
+    CHECK(state.fighters[1].action == FighterAction::Knockdown,
+          "Close Throw must cause Knockdown");
+
+    // 4. Scrolling camera follows fighters right
+    const Fixed start_cam = state.camera_x;
+    sim_init(state);
+    for (int i = 0; i < 40; ++i) {
+        sim_step(state, InputFrame{kDirRight}, InputFrame{kDirRight});
+    }
+    CHECK(state.camera_x > start_cam, "2D camera must scroll right when fighters move right");
 }
 
 }  // namespace
@@ -134,6 +175,7 @@ int main() {
     test_hadouken_input_buffer_and_hit();
     test_standing_and_crouching_block();
     test_auto_facing_crossup();
+    test_shoryuken_tatsumaki_throw_and_camera();
 
     if (g_failures == 0) {
         std::printf("ALL CORE TESTS PASSED (sizeof(GameState) = %zu bytes)\n", sizeof(GameState));
