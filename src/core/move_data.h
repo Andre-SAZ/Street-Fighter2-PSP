@@ -9,20 +9,30 @@ namespace sf2::core {
 enum class MoveId : uint8_t {
     None = 0,
     StandPunch,
+    StandKick,
+    CrouchPunch,
     CrouchKick,
+    JumpPunch,
+    JumpKick,
     Hadouken,
+    Shoryuken,
+    Tatsumaki,
+    Throw,
     Count
 };
 
 enum class HitHeight : uint8_t {
     Mid = 0,  // Blockable standing or crouching
     Low,      // Must block crouching
-    High      // Must block standing (overhead)
+    High      // Must block standing (overhead / jump-ins)
 };
 
 enum class MotionType : uint8_t {
     None = 0,
-    QuarterCircleForward
+    QuarterCircleForward,
+    QuarterCircleBack,
+    DragonPunch,
+    CloseThrow
 };
 
 struct BoxDef {
@@ -50,6 +60,13 @@ struct MoveDef {
 
     HitHeight hit_height = HitHeight::Mid;
     bool cancellable_into_special = false;
+    bool air_only = false;
+    bool causes_knockdown = false;
+    bool unblockable = false;
+    uint8_t invincible_frames = 0;
+
+    Fixed launch_vx = 0;
+    Fixed launch_vy = 0;
 
     BoxDef hitbox = {};
 

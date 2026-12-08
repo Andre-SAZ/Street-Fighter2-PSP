@@ -146,6 +146,72 @@ struct InputBuffer {
 
         return (stage == 3) && (forward_age <= 3);
     }
+
+    // Generous Quarter-Circle Back (↓ ↙ ←) detector for Tatsumaki on PSP D-Pad.
+    bool check_qcb(int8_t facing) const {
+        if (count < 2) {
+            return false;
+        }
+        int stage = 0;
+        uint8_t back_age = kInputBufferSize;
+        for (int age = static_cast<int>(count) - 1; age >= 0; --age) {
+            const uint8_t dir = to_numpad_dir(get(static_cast<uint8_t>(age)), facing);
+            if (stage == 0) {
+                if (dir == 2 || dir == 3) {
+                    stage = 1;
+                }
+            } else if (stage == 1) {
+                if (dir == 1) {
+                    stage = 2;
+                } else if (dir == 4 || dir == 7) {
+                    stage = 3;
+                    back_age = static_cast<uint8_t>(age);
+                }
+            } else if (stage == 2) {
+                if (dir == 4 || dir == 7) {
+                    stage = 3;
+                    back_age = static_cast<uint8_t>(age);
+                }
+            } else if (stage == 3) {
+                if (dir == 4 || dir == 7) {
+                    back_age = static_cast<uint8_t>(age);
+                }
+            }
+        }
+        return (stage == 3) && (back_age <= 3);
+    }
+
+    // Generous Dragon Punch (→ ↓ ↘) detector for Shoryuken on PSP D-Pad.
+    // Matches 6 -> 2 -> 3 (or 6 -> 2 -> 6 shortcut) within the 10-frame buffer.
+    bool check_dp(int8_t facing) const {
+        if (count < 3) {
+            return false;
+        }
+        int stage = 0;
+        uint8_t end_age = kInputBufferSize;
+        for (int age = static_cast<int>(count) - 1; age >= 0; --age) {
+            const uint8_t dir = to_numpad_dir(get(static_cast<uint8_t>(age)), facing);
+            if (stage == 0) {
+                if (dir == 6 || dir == 3) {
+                    stage = 1;
+                }
+            } else if (stage == 1) {
+                if (dir == 2 || dir == 1) {
+                    stage = 2;
+                }
+            } else if (stage == 2) {
+                if (dir == 3 || dir == 6) {
+                    stage = 3;
+                    end_age = static_cast<uint8_t>(age);
+                }
+            } else if (stage == 3) {
+                if (dir == 3 || dir == 6) {
+                    end_age = static_cast<uint8_t>(age);
+                }
+            }
+        }
+        return (stage == 3) && (end_age <= 3);
+    }
 };
 
 static_assert(std::is_trivially_copyable_v<InputBuffer>, "InputBuffer must be trivially copyable");
