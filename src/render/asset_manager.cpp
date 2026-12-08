@@ -55,6 +55,24 @@ bool assets_load_match(
     return (assets.fighters[0] != nullptr) && (assets.fighters[1] != nullptr);
 }
 
+void assets_load_fighter_slot(
+    MatchAssets& assets,
+    SDL_Renderer* renderer,
+    int slot,
+    const char* sheet_path
+) {
+    if (slot < 0 || slot > 1) return;
+    if (!assets.img_initialized) {
+        if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) == 0) return;
+        assets.img_initialized = true;
+    }
+    if (assets.fighters[slot]) {
+        SDL_DestroyTexture(assets.fighters[slot]);
+        assets.fighters[slot] = nullptr;
+    }
+    assets.fighters[slot] = load_png_texture(renderer, sheet_path);
+}
+
 void assets_unload_match(MatchAssets& assets) {
     auto destroy = [](SDL_Texture*& t) {
         if (t) {

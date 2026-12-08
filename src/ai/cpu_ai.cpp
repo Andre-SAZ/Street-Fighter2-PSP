@@ -76,8 +76,14 @@ sf2::core::InputFrame cpu_ai_decide(const sf2::core::GameState& state, uint8_t c
 
     // 4. Character-specific zoning / charge behavior at mid-far range
     if (dist > 145) {
-        if (self.character == sf2::core::CharacterId::Guile) {
-            // Hold back-down to build Sonic Boom & Flash Kick charge, then fire!
+        const bool is_charge_char =
+            self.character == sf2::core::CharacterId::Guile ||
+            self.character == sf2::core::CharacterId::Honda ||
+            self.character == sf2::core::CharacterId::Blanka ||
+            self.character == sf2::core::CharacterId::Balrog ||
+            self.character == sf2::core::CharacterId::Bison;
+
+        if (is_charge_char) {
             if (self.back_charge >= sf2::core::kChargeRequiredFrames && (r % 16u) == 0) {
                 out.buttons |= fwd | sf2::core::kBtnMP;
             } else {
@@ -86,19 +92,22 @@ sf2::core::InputFrame cpu_ai_decide(const sf2::core::GameState& state, uint8_t c
             return out;
         }
 
-        // Ryu / Ken / Chun-Li: fire QCF fireball periodically (3-frame deterministic sequence)
-        const uint32_t cycle = state.frame % 90u;
-        if (cycle == 40u) {
-            out.buttons |= sf2::core::kDirDown;
-            return out;
-        }
-        if (cycle == 41u) {
-            out.buttons |= sf2::core::kDirDown | fwd;
-            return out;
-        }
-        if (cycle == 42u) {
-            out.buttons |= fwd | sf2::core::kBtnMP;
-            return out;
+        // Projectile zoners: Ryu / Ken / Chun-Li / Dhalsim / Sagat
+        if (self.character != sf2::core::CharacterId::Zangief &&
+            self.character != sf2::core::CharacterId::Vega) {
+            const uint32_t cycle = state.frame % 90u;
+            if (cycle == 40u) {
+                out.buttons |= sf2::core::kDirDown;
+                return out;
+            }
+            if (cycle == 41u) {
+                out.buttons |= sf2::core::kDirDown | fwd;
+                return out;
+            }
+            if (cycle == 42u) {
+                out.buttons |= fwd | sf2::core::kBtnMP;
+                return out;
+            }
         }
 
         // Advance toward opponent

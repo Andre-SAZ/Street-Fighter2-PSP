@@ -9,199 +9,210 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
     // MoveId::None
     MoveDef{},
 
-    // MoveId::StandPunch
+    // StandPunch
     MoveDef{
-        MoveId::StandPunch,
-        5, 4, 11,
-        85, 0, 15, 11, 6,
-        to_fixed(18), to_fixed(14),
-        HitHeight::Mid,
-        true, false, false, false, 0,
-        0, 0,
-        BoxDef{16, 48, 42, 18},
-        false, 0, 0, BoxDef{},
+        MoveId::StandPunch, 5, 4, 11, 85, 0, 15, 11, 6,
+        to_fixed(18), to_fixed(14), HitHeight::Mid,
+        true, false, false, false, 0, 0, 0,
+        BoxDef{16, 48, 42, 18}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyPunchMask, false
     },
 
-    // MoveId::StandKick
+    // StandKick
     MoveDef{
-        MoveId::StandKick,
-        7, 5, 13,
-        100, 0, 17, 13, 7,
-        to_fixed(22), to_fixed(16),
-        HitHeight::Mid,
-        true, false, false, false, 0,
-        0, 0,
-        BoxDef{16, 44, 48, 22},
-        false, 0, 0, BoxDef{},
+        MoveId::StandKick, 7, 5, 13, 100, 0, 17, 13, 7,
+        to_fixed(22), to_fixed(16), HitHeight::Mid,
+        true, false, false, false, 0, 0, 0,
+        BoxDef{16, 44, 48, 22}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyKickMask, false
     },
 
-    // MoveId::CrouchPunch
+    // CrouchPunch
     MoveDef{
-        MoveId::CrouchPunch,
-        4, 3, 8,
-        60, 0, 12, 9, 5,
-        to_fixed(12), to_fixed(10),
-        HitHeight::Mid,
-        true, false, false, false, 0,
-        0, 0,
-        BoxDef{14, 30, 38, 16},
-        false, 0, 0, BoxDef{},
+        MoveId::CrouchPunch, 4, 3, 8, 60, 0, 12, 9, 5,
+        to_fixed(12), to_fixed(10), HitHeight::Mid,
+        true, false, false, false, 0, 0, 0,
+        BoxDef{14, 30, 38, 16}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyPunchMask, true
     },
 
-    // MoveId::CrouchKick (low sweep + knockdown)
+    // CrouchKick (low sweep + knockdown)
     MoveDef{
-        MoveId::CrouchKick,
-        6, 4, 15,
-        90, 0, 16, 12, 7,
-        to_fixed(18), to_fixed(14),
-        HitHeight::Low,
-        true, false, true, false, 0,
-        0, 0,
-        BoxDef{14, 4, 48, 16},
-        false, 0, 0, BoxDef{},
+        MoveId::CrouchKick, 6, 4, 15, 90, 0, 16, 12, 7,
+        to_fixed(18), to_fixed(14), HitHeight::Low,
+        true, false, true, false, 0, 0, 0,
+        BoxDef{14, 4, 48, 16}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyKickMask, true
     },
 
-    // MoveId::JumpPunch (aerial overhead)
+    // JumpPunch (overhead)
     MoveDef{
-        MoveId::JumpPunch,
-        4, 12, 6,
-        85, 0, 16, 12, 6,
-        to_fixed(14), to_fixed(12),
-        HitHeight::High,
-        false, true, false, false, 0,
-        0, 0,
-        BoxDef{12, 26, 36, 24},
-        false, 0, 0, BoxDef{},
+        MoveId::JumpPunch, 4, 12, 6, 85, 0, 16, 12, 6,
+        to_fixed(14), to_fixed(12), HitHeight::High,
+        false, true, false, false, 0, 0, 0,
+        BoxDef{12, 26, 36, 24}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyPunchMask, false
     },
 
-    // MoveId::JumpKick (deep aerial overhead)
+    // JumpKick (deep overhead)
     MoveDef{
-        MoveId::JumpKick,
-        5, 14, 6,
-        105, 0, 18, 14, 7,
-        to_fixed(16), to_fixed(14),
-        HitHeight::High,
-        false, true, false, false, 0,
-        0, 0,
-        BoxDef{14, 12, 44, 28},
-        false, 0, 0, BoxDef{},
+        MoveId::JumpKick, 5, 14, 6, 105, 0, 18, 14, 7,
+        to_fixed(16), to_fixed(14), HitHeight::High,
+        false, true, false, false, 0, 0, 0,
+        BoxDef{14, 12, 44, 28}, false, 0, 0, BoxDef{},
         MotionType::None, kAnyKickMask, false
     },
 
-    // MoveId::Hadouken (QCF + Punch)
+    // Hadouken (Ryu / Ken: QCF + Punch)
     MoveDef{
-        MoveId::Hadouken,
-        11, 1, 24,
-        95, 15, 18, 14, 7,
-        to_fixed(22), to_fixed(16),
-        HitHeight::Mid,
-        false, false, false, false, 0,
-        0, 0,
-        BoxDef{},
-        true, 11, fixed_from_fraction(9, 2), BoxDef{28, 44, 24, 18},
+        MoveId::Hadouken, 11, 1, 24, 95, 15, 18, 14, 7,
+        to_fixed(22), to_fixed(16), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{}, true, 11, fixed_from_fraction(9, 2), BoxDef{28, 44, 24, 18},
         MotionType::QuarterCircleForward, kAnyPunchMask, false
     },
 
-    // MoveId::Shoryuken (DP + Punch)
+    // Shoryuken (Ryu / Ken: DP + Punch)
     MoveDef{
-        MoveId::Shoryuken,
-        3, 12, 22,
-        145, 20, 22, 16, 9,
-        to_fixed(26), to_fixed(20),
-        HitHeight::Mid,
+        MoveId::Shoryuken, 3, 12, 22, 145, 20, 22, 16, 9,
+        to_fixed(26), to_fixed(20), HitHeight::Mid,
         false, false, true, false, 8,
         fixed_from_fraction(2, 1), to_fixed(-10),
-        BoxDef{14, 34, 36, 56},
-        false, 0, 0, BoxDef{},
+        BoxDef{14, 34, 36, 56}, false, 0, 0, BoxDef{},
         MotionType::DragonPunch, kAnyPunchMask, false
     },
 
-    // MoveId::Tatsumaki (QCB + Kick)
+    // Tatsumaki (Ryu / Ken: QCB + Kick)
     MoveDef{
-        MoveId::Tatsumaki,
-        6, 20, 12,
-        125, 18, 20, 14, 8,
-        to_fixed(24), to_fixed(16),
-        HitHeight::Mid,
+        MoveId::Tatsumaki, 6, 20, 12, 125, 18, 20, 14, 8,
+        to_fixed(24), to_fixed(16), HitHeight::Mid,
         false, false, true, false, 0,
         fixed_from_fraction(18, 5), to_fixed(-3),
-        BoxDef{-10, 32, 54, 26},
-        false, 0, 0, BoxDef{},
+        BoxDef{-10, 32, 54, 26}, false, 0, 0, BoxDef{},
         MotionType::QuarterCircleBack, kAnyKickMask, false
     },
 
-    // MoveId::SonicBoom (Guile: Charge Back -> Forward + Punch, super fast recovery!)
+    // SonicBoom (Guile: Charge Back -> Fwd + Punch)
     MoveDef{
-        MoveId::SonicBoom,
-        9, 1, 16,
-        90, 15, 17, 14, 7,
-        to_fixed(20), to_fixed(15),
-        HitHeight::Mid,
-        false, false, false, false, 0,
-        0, 0,
-        BoxDef{},
-        true, 9, fixed_from_fraction(5, 1), BoxDef{28, 46, 26, 16},
+        MoveId::SonicBoom, 9, 1, 16, 90, 15, 17, 14, 7,
+        to_fixed(20), to_fixed(15), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{}, true, 9, fixed_from_fraction(5, 1), BoxDef{28, 46, 26, 16},
         MotionType::ChargeBackForward, kAnyPunchMask, false
     },
 
-    // MoveId::FlashKick (Guile: Charge Down -> Up + Kick, wide invincible anti-air arc!)
+    // FlashKick (Guile: Charge Down -> Up + Kick)
     MoveDef{
-        MoveId::FlashKick,
-        4, 13, 24,
-        150, 20, 22, 16, 9,
-        to_fixed(28), to_fixed(20),
-        HitHeight::Mid,
+        MoveId::FlashKick, 4, 13, 24, 150, 20, 22, 16, 9,
+        to_fixed(28), to_fixed(20), HitHeight::Mid,
         false, false, true, false, 8,
         fixed_from_fraction(3, 2), to_fixed(-10),
-        BoxDef{6, 36, 52, 56},
-        false, 0, 0, BoxDef{},
+        BoxDef{6, 36, 52, 56}, false, 0, 0, BoxDef{},
         MotionType::ChargeDownUp, kAnyKickMask, false
     },
 
-    // MoveId::Kikoken (Chun-Li: QCF + Punch, shorter-range crisp projectile)
+    // Kikoken (Chun-Li: QCF + Punch)
     MoveDef{
-        MoveId::Kikoken,
-        10, 1, 20,
-        85, 14, 16, 13, 6,
-        to_fixed(18), to_fixed(14),
-        HitHeight::Mid,
-        false, false, false, false, 0,
-        0, 0,
-        BoxDef{},
-        true, 10, fixed_from_fraction(4, 1), BoxDef{26, 44, 22, 18},
+        MoveId::Kikoken, 10, 1, 20, 85, 14, 16, 13, 6,
+        to_fixed(18), to_fixed(14), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{}, true, 10, fixed_from_fraction(4, 1), BoxDef{26, 44, 22, 18},
         MotionType::QuarterCircleForward, kAnyPunchMask, false
     },
 
-    // MoveId::LightningLegs (Chun-Li: rapid Kick mash, high damage barrage!)
+    // LightningLegs (Chun-Li: Mash Kick)
     MoveDef{
-        MoveId::LightningLegs,
-        5, 18, 12,
-        135, 22, 20, 15, 7,
-        to_fixed(24), to_fixed(18),
-        HitHeight::Mid,
-        false, false, false, false, 0,
-        0, 0,
-        BoxDef{14, 24, 54, 42},
-        false, 0, 0, BoxDef{},
+        MoveId::LightningLegs, 5, 18, 12, 135, 22, 20, 15, 7,
+        to_fixed(24), to_fixed(18), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{14, 24, 54, 42}, false, 0, 0, BoxDef{},
         MotionType::MashKick, kAnyKickMask, false
     },
 
-    // MoveId::Throw (Close + Forward/Back + MP/HP: unblockable!)
+    // SumoHeadbutt (E. Honda: Charge Back -> Fwd + Punch)
     MoveDef{
-        MoveId::Throw,
-        3, 3, 18,
-        130, 0, 20, 0, 8,
-        to_fixed(36), 0,
-        HitHeight::Mid,
-        false, false, true, true, 0,
-        0, 0,
-        BoxDef{4, 34, 38, 36},
-        false, 0, 0, BoxDef{},
+        MoveId::SumoHeadbutt, 5, 18, 16, 140, 20, 20, 15, 8,
+        to_fixed(26), to_fixed(18), HitHeight::Mid,
+        false, false, true, false, 4,
+        fixed_from_fraction(22, 5), to_fixed(-2),
+        BoxDef{10, 32, 48, 32}, false, 0, 0, BoxDef{},
+        MotionType::ChargeBackForward, kAnyPunchMask, false
+    },
+
+    // RollingAttack (Blanka: Charge Back -> Fwd + Punch)
+    MoveDef{
+        MoveId::RollingAttack, 5, 18, 16, 130, 18, 20, 14, 8,
+        to_fixed(26), to_fixed(22), HitHeight::Mid,
+        false, false, true, false, 0,
+        fixed_from_fraction(24, 5), to_fixed(-2),
+        BoxDef{4, 24, 44, 38}, false, 0, 0, BoxDef{},
+        MotionType::ChargeBackForward, kAnyPunchMask, false
+    },
+
+    // SpinningPiledriver (Zangief: QCF/DP + Punch close unblockable command grab!)
+    MoveDef{
+        MoveId::SpinningPiledriver, 3, 5, 22, 220, 0, 24, 0, 10,
+        to_fixed(40), 0, HitHeight::Mid,
+        false, false, true, true, 4,
+        fixed_from_fraction(1, 1), to_fixed(-9),
+        BoxDef{0, 24, 58, 52}, false, 0, 0, BoxDef{},
+        MotionType::QuarterCircleForward, kAnyPunchMask, false
+    },
+
+    // YogaFire (Dhalsim: QCF + Punch slow high-damage fireball)
+    MoveDef{
+        MoveId::YogaFire, 13, 1, 24, 105, 18, 18, 14, 7,
+        to_fixed(22), to_fixed(16), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{}, true, 13, fixed_from_fraction(3, 1), BoxDef{26, 44, 24, 20},
+        MotionType::QuarterCircleForward, kAnyPunchMask, false
+    },
+
+    // DashStraight (Balrog: Charge Back -> Fwd + Punch)
+    MoveDef{
+        MoveId::DashStraight, 6, 14, 14, 135, 18, 20, 15, 8,
+        to_fixed(26), to_fixed(18), HitHeight::Mid,
+        false, false, true, false, 0,
+        fixed_from_fraction(23, 5), 0,
+        BoxDef{14, 40, 48, 24}, false, 0, 0, BoxDef{},
+        MotionType::ChargeBackForward, kAnyPunchMask, false
+    },
+
+    // TigerShot (Sagat: QCF + Punch fast heavy fireball)
+    MoveDef{
+        MoveId::TigerShot, 10, 1, 20, 110, 18, 18, 14, 7,
+        to_fixed(24), to_fixed(18), HitHeight::Mid,
+        false, false, false, false, 0, 0, 0,
+        BoxDef{}, true, 10, fixed_from_fraction(11, 2), BoxDef{30, 52, 26, 18},
+        MotionType::QuarterCircleForward, kAnyPunchMask, false
+    },
+
+    // FlyingBarcelona (Vega: Charge Down -> Up + Kick)
+    MoveDef{
+        MoveId::FlyingBarcelona, 5, 16, 18, 135, 18, 20, 15, 8,
+        to_fixed(26), to_fixed(18), HitHeight::High,
+        false, false, true, false, 4,
+        fixed_from_fraction(4, 1), to_fixed(-10),
+        BoxDef{8, 24, 52, 40}, false, 0, 0, BoxDef{},
+        MotionType::ChargeDownUp, kAnyKickMask, false
+    },
+
+    // PsychoCrusher (M. Bison: Charge Back -> Fwd + Punch flaming torpedo!)
+    MoveDef{
+        MoveId::PsychoCrusher, 6, 20, 16, 155, 24, 22, 16, 9,
+        to_fixed(30), to_fixed(20), HitHeight::Mid,
+        false, false, true, false, 4,
+        fixed_from_fraction(25, 5), to_fixed(-2),
+        BoxDef{4, 30, 58, 30}, false, 0, 0, BoxDef{},
+        MotionType::ChargeBackForward, kAnyPunchMask, false
+    },
+
+    // Throw (Close + Forward/Back + MP/HP: unblockable!)
+    MoveDef{
+        MoveId::Throw, 3, 3, 18, 130, 0, 20, 0, 8,
+        to_fixed(36), 0, HitHeight::Mid,
+        false, false, true, true, 0, 0, 0,
+        BoxDef{4, 34, 38, 36}, false, 0, 0, BoxDef{},
         MotionType::CloseThrow, kBtnMP | kBtnHP, false
     },
 };

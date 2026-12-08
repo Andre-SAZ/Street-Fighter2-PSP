@@ -76,18 +76,26 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
             switch (f.current_move) {
                 case sf2::core::MoveId::Hadouken:
                 case sf2::core::MoveId::SonicBoom:
-                case sf2::core::MoveId::Kikoken:       return 9;
+                case sf2::core::MoveId::Kikoken:
+                case sf2::core::MoveId::YogaFire:
+                case sf2::core::MoveId::TigerShot:          return 9;
                 case sf2::core::MoveId::Shoryuken:
-                case sf2::core::MoveId::FlashKick:     return 14;
-                case sf2::core::MoveId::Tatsumaki:     return 15;
-                case sf2::core::MoveId::LightningLegs: return ((f.action_frame / 3) % 2 == 0) ? 13 : 8;
+                case sf2::core::MoveId::FlashKick:
+                case sf2::core::MoveId::FlyingBarcelona:
+                case sf2::core::MoveId::SpinningPiledriver: return 14;
+                case sf2::core::MoveId::Tatsumaki:
+                case sf2::core::MoveId::SumoHeadbutt:
+                case sf2::core::MoveId::RollingAttack:
+                case sf2::core::MoveId::DashStraight:
+                case sf2::core::MoveId::PsychoCrusher:      return 15;
+                case sf2::core::MoveId::LightningLegs:      return ((f.action_frame / 3) % 2 == 0) ? 13 : 8;
                 case sf2::core::MoveId::StandKick:
-                case sf2::core::MoveId::JumpKick:      return 13;
-                case sf2::core::MoveId::CrouchKick:    return active ? 8 : 4;
-                case sf2::core::MoveId::CrouchPunch:   return active ? 7 : 4;
-                case sf2::core::MoveId::JumpPunch:     return 7;
-                case sf2::core::MoveId::Throw:         return 9;
-                default:                               return active ? 7 : 6;
+                case sf2::core::MoveId::JumpKick:           return 13;
+                case sf2::core::MoveId::CrouchKick:         return active ? 8 : 4;
+                case sf2::core::MoveId::CrouchPunch:        return active ? 7 : 4;
+                case sf2::core::MoveId::JumpPunch:          return 7;
+                case sf2::core::MoveId::Throw:              return 9;
+                default:                                    return active ? 7 : 6;
             }
         }
         case sf2::core::FighterAction::WalkForward:

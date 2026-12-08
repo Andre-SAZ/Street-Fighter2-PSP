@@ -6,11 +6,20 @@
 
 namespace sf2::core {
 
+// Exact SF2 Turbo SNES roster order (12 World Warriors & Bosses)
 enum class CharacterId : uint8_t {
     Ryu = 0,
-    Ken,
+    Honda,
+    Blanka,
     Guile,
+    Ken,
     ChunLi,
+    Zangief,
+    Dhalsim,
+    Balrog,
+    Sagat,
+    Vega,
+    Bison,
     Count
 };
 
@@ -29,6 +38,14 @@ enum class MoveId : uint8_t {
     FlashKick,
     Kikoken,
     LightningLegs,
+    SumoHeadbutt,
+    RollingAttack,
+    SpinningPiledriver,
+    YogaFire,
+    DashStraight,
+    TigerShot,
+    FlyingBarcelona,
+    PsychoCrusher,
     Throw,
     Count
 };
@@ -47,6 +64,7 @@ enum class MotionType : uint8_t {
     ChargeBackForward,
     ChargeDownUp,
     MashKick,
+    MashPunch,
     CloseThrow
 };
 

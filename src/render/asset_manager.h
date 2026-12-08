@@ -21,6 +21,14 @@ bool assets_load_match(
     const char* p2_sheet_path
 );
 
+// Replaces only a single fighter slot texture (for lightweight Character Select live previews).
+void assets_load_fighter_slot(
+    MatchAssets& assets,
+    SDL_Renderer* renderer,
+    int slot,
+    const char* sheet_path
+);
+
 void assets_unload_match(MatchAssets& assets);
 
 }  // namespace sf2::render

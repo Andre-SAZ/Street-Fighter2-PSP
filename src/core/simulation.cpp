@@ -380,12 +380,16 @@ void update_fighter(GameState& state, uint8_t idx) {
             state.audio_events |= kSfxHadouken;
         }
 
-        const bool tatsumaki_glide =
-            (f.current_move == MoveId::Tatsumaki) &&
+        const bool horizontal_rush =
+            (f.current_move == MoveId::Tatsumaki ||
+             f.current_move == MoveId::SumoHeadbutt ||
+             f.current_move == MoveId::RollingAttack ||
+             f.current_move == MoveId::DashStraight ||
+             f.current_move == MoveId::PsychoCrusher) &&
             (f.action_frame >= move.startup_frames) &&
             (f.action_frame < static_cast<uint16_t>(move.startup_frames + move.active_frames));
 
-        if (tatsumaki_glide) {
+        if (horizontal_rush) {
             f.vy = 0;
         } else if (!is_grounded(f) || f.vy < 0) {
             f.vy += kGravity;
