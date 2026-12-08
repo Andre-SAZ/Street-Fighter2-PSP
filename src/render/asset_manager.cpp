@@ -1,0 +1,64 @@
+#include "render/asset_manager.h"
+
+#include <SDL2/SDL_image.h>
+
+namespace sf2::render {
+
+namespace {
+
+SDL_Texture* load_png_texture(SDL_Renderer* renderer, const char* path) {
+    SDL_Surface* surf = IMG_Load(path);
+    if (!surf) {
+        return nullptr;
+    }
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer, surf);
+    SDL_FreeSurface(surf);
+    if (tex) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    }
+    return tex;
+}
+
+}  // namespace
+
+bool assets_load_match(
+    MatchAssets& assets,
+    SDL_Renderer* renderer,
+    const char* stage_path,
+    const char* p1_sheet_path,
+    const char* p2_sheet_path
+) {
+    if (!assets.img_initialized) {
+        if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) == 0) {
+            return false;
+        }
+        assets.img_initialized = true;
+    }
+
+    assets.stage       = load_png_texture(renderer, stage_path);
+    assets.fighters[0] = load_png_texture(renderer, p1_sheet_path);
+    assets.fighters[1] = load_png_texture(renderer, p2_sheet_path);
+    assets.hadouken    = load_png_texture(renderer, "assets/fx/hadouken.png");
+
+    return (assets.fighters[0] != nullptr) && (assets.fighters[1] != nullptr);
+}
+
+void assets_unload_match(MatchAssets& assets) {
+    auto destroy = [](SDL_Texture*& t) {
+        if (t) {
+            SDL_DestroyTexture(t);
+            t = nullptr;
+        }
+    };
+    destroy(assets.stage);
+    destroy(assets.fighters[0]);
+    destroy(assets.fighters[1]);
+    destroy(assets.hadouken);
+
+    if (assets.img_initialized) {
+        IMG_Quit();
+        assets.img_initialized = false;
+    }
+}
+
+}  // namespace sf2::render

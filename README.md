@@ -102,6 +102,7 @@ cmake --build build_host -j
 | **Quadrado / Triângulo / R** | Soco (LP / MP / HP) — *StandPunch* / *Hadouken* (cancelável) |
 | **X / Bola / L** | Chute (LK / MK / HK) — agachado dispara *CrouchKick* (*Low*) |
 | **SELECT** | Alterna modo do P2: **Dummy parado** → **Auto-Block** → **Controlar P2** |
+| **L + R** | Liga/desliga o overlay de hitboxes (`pushbox` / `hurtbox` / `hitbox`) sobre os sprites |
 | **START** | Reinicia o round |
 | **START + SELECT** | Sai do jogo |
 
@@ -113,7 +114,7 @@ cmake --build build_host -j
 - [x] **Passo 1:** Setup do projeto, `CMakeLists.txt` com `psp-cmake` e Hello World SDL2 em `480x272` gerando `EBOOT.PBP`
 - [x] **Passo 2:** Núcleo determinístico (`fixed.h`, `GameState` serializável de 280 bytes, `InputBuffer` de 10 frames e tabela *data-driven* de golpes) + testes unitários no host
 - [x] **Passo 3:** Protótipo "Footsies" em caixinhas (`pushbox` amarela, `hurtbox` azul, `hitbox` vermelha) — andar, agachar, pular, auto-facing, bloqueio em pé/agachado, golpe normal, Hadouken, *hitstun*/*blockstun*, barra de vida, modo dummy/troca rápida para P2 e deploy USB automático
-- [ ] **Passo 4:** Integração de sprites, animações e áudio
+- [x] **Passo 4:** Integração de sprites, animações e áudio (`SDL2_image` + `SDL2_mixer` + gerador de assets + overlay de hitboxes `L + R`)
 
 ### Fases Futuras
 - [ ] **Fase 2:** Multiplayer (Ad-Hoc / Online via UDP com rollback netcode)

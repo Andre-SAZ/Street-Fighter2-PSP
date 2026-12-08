@@ -93,7 +93,7 @@ void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, co
     }
 }
 
-void start_move(FighterState& f, MoveId id) {
+void start_move(GameState& state, FighterState& f, MoveId id) {
     const MoveDef& def = get_move_def(id);
     f.action = FighterAction::Attack;
     f.action_frame = 0;
@@ -101,6 +101,9 @@ void start_move(FighterState& f, MoveId id) {
     f.move_hit_connected = false;
     f.crouching = def.requires_crouch;
     f.vx = 0;
+    if (!def.spawns_projectile) {
+        state.audio_events |= kSfxWhiff;
+    }
 }
 
 MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool special_only) {
@@ -212,7 +215,7 @@ void update_fighter(GameState& state, uint8_t idx) {
         if (move.cancellable_into_special && f.move_hit_connected && is_grounded(f)) {
             const MoveId cancel_move = check_triggered_move(state, idx, true);
             if (cancel_move != MoveId::None) {
-                start_move(f, cancel_move);
+                start_move(state, f, cancel_move);
                 return;
             }
         }
@@ -220,6 +223,7 @@ void update_fighter(GameState& state, uint8_t idx) {
         ++f.action_frame;
         if (move.spawns_projectile && f.action_frame == move.projectile_spawn_frame) {
             spawn_projectile(state, idx, f, move);
+            state.audio_events |= kSfxHadouken;
         }
 
         if (is_grounded(f)) {
@@ -276,7 +280,7 @@ void update_fighter(GameState& state, uint8_t idx) {
     // Check attacks before movement
     const MoveId triggered = check_triggered_move(state, idx, false);
     if (triggered != MoveId::None) {
-        start_move(f, triggered);
+        start_move(state, f, triggered);
         return;
     }
 
@@ -413,6 +417,7 @@ void apply_impact(
         def.action = FighterAction::Blockstun;
         def.action_frame = 0;
         def.stun_frames = blockstun;
+        state.audio_events |= kSfxBlock;
     } else {
         def.health = static_cast<int16_t>(def.health - static_cast<int16_t>(damage));
         if (def.health < 0) {
@@ -423,6 +428,7 @@ void apply_impact(
         def.stun_frames = hitstun;
         def.current_move = MoveId::None;
         def.move_hit_connected = false;
+        state.audio_events |= kSfxHit;
     }
 
     // Classic SF2 corner pushback: if defender is pinned at the wall on a melee hit,
@@ -441,6 +447,7 @@ void apply_impact(
         def.action = FighterAction::Knockdown;
         def.action_frame = 0;
         def.stun_frames = 0;
+        state.audio_events |= kSfxKo;
     }
 }
 
@@ -603,6 +610,7 @@ void sim_init(GameState& state) {
 
 void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
     ++state.frame;
+    state.audio_events = 0;
 
     // Always record inputs into the 10-frame buffer (even during hitstop)
     // so quarter-circle motions stay crisp and responsive on PSP D-Pad.

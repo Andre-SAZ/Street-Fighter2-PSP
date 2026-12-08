@@ -53,6 +53,7 @@ void input_init(InputState& input) {
     }
     input.prev_select = false;
     input.prev_start = false;
+    input.prev_debug_combo = false;
 }
 
 void input_shutdown(InputState& input) {
@@ -77,6 +78,7 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
     sf2::core::InputFrame pad{};
     bool select_now = false;
     bool start_now = false;
+    bool debug_combo_now = false;
 
     if (input.joystick) {
         auto btn = [&](int idx) -> bool {
@@ -114,6 +116,7 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
 
         select_now = btn(kPspBtnSelect);
         start_now = btn(kPspBtnStart);
+        debug_combo_now = btn(kPspBtnLTrigger) && btn(kPspBtnRTrigger);
     }
 
     // Keyboard fallback (useful on desktop/PPSSPP keyboard)
@@ -131,6 +134,7 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
         if (keys[SDL_SCANCODE_L])                             pad.buttons |= sf2::core::kBtnHK;
         if (keys[SDL_SCANCODE_TAB])                           select_now = true;
         if (keys[SDL_SCANCODE_RETURN])                        start_now = true;
+        if (keys[SDL_SCANCODE_F1])                            debug_combo_now = true;
         if (keys[SDL_SCANCODE_ESCAPE])                        result.request_quit = true;
     }
 
@@ -152,8 +156,13 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
         }
     }
 
+    if (debug_combo_now && !input.prev_debug_combo) {
+        result.toggle_hitboxes = true;
+    }
+
     input.prev_select = select_now;
     input.prev_start = start_now;
+    input.prev_debug_combo = debug_combo_now;
 
     switch (input.dummy_mode) {
         case DummyMode::Idle:

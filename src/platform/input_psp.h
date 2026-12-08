@@ -27,6 +27,7 @@ struct InputState {
 
     bool prev_select = false;
     bool prev_start = false;
+    bool prev_debug_combo = false;
 };
 
 struct PollResult {
@@ -34,6 +35,7 @@ struct PollResult {
     sf2::core::InputFrame p2_input = {};
     bool request_quit = false;
     bool request_reset = false;
+    bool toggle_hitboxes = false;
 };
 
 void input_init(InputState& input);

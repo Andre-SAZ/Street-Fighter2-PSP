@@ -21,6 +21,14 @@ inline constexpr uint16_t kRoundTimerFrames = 99 * 60;
 inline constexpr uint8_t kMaxProjectiles = 4;
 inline constexpr uint8_t kMaxMoveSlots = 4;
 
+enum AudioEventBit : uint16_t {
+    kSfxWhiff    = 1u << 0,
+    kSfxHit      = 1u << 1,
+    kSfxBlock    = 1u << 2,
+    kSfxHadouken = 1u << 3,
+    kSfxKo       = 1u << 4,
+};
+
 enum class FighterAction : uint8_t {
     Idle = 0,
     WalkForward,
@@ -81,6 +89,7 @@ struct ProjectileState {
 struct GameState {
     uint32_t frame = 0;
     uint16_t round_timer_frames = kRoundTimerFrames;
+    uint16_t audio_events = 0;  // Cleared every sim_step; read by platform audio layer
     uint8_t hitstop_frames = 0;
     uint8_t round_over = 0;  // 0 = ongoing, 1 = P1 wins, 2 = P2 wins, 3 = draw
 

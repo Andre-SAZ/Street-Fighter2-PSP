@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(sf2_turbo_psp VERSION 0.2.0 LANGUAGES C CXX)
+project(sf2_turbo_psp VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,12 +25,18 @@ target_compile_options(sf2_core PRIVATE
 
 if(PSP)
     find_package(SDL2 REQUIRED)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SDL2_IMAGE REQUIRED SDL2_image)
+    pkg_check_modules(SDL2_MIXER REQUIRED SDL2_mixer)
 
     add_executable(${PROJECT_NAME}
         src/main.cpp
         src/platform/video_sdl.cpp
+        src/platform/audio_sdl.cpp
         src/platform/input_psp.cpp
+        src/render/asset_manager.cpp
         src/render/debug_renderer.cpp
+        src/render/sprite_renderer.cpp
     )
 
     target_include_directories(${PROJECT_NAME} PRIVATE
@@ -47,6 +53,8 @@ if(PSP)
 
     target_link_libraries(${PROJECT_NAME} PRIVATE
         sf2_core
+        ${SDL2_IMAGE_STATIC_LIBRARIES}
+        ${SDL2_MIXER_STATIC_LIBRARIES}
         SDL2::SDL2main
         SDL2::SDL2
     )
@@ -60,11 +68,21 @@ if(PSP)
         VERSION 01.00
     )
 
+    # Mirror assets/ beside build_psp/EBOOT.PBP so PPSSPP finds them immediately.
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "${CMAKE_CURRENT_BINARY_DIR}/assets"
+        COMMENT "Copying assets/ into build_psp/assets..."
+    )
+
     add_custom_target(deploy
-        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/deploy_usb.sh" "${CMAKE_CURRENT_BINARY_DIR}/EBOOT.PBP"
+        COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/deploy_usb.sh"
+            "${CMAKE_CURRENT_BINARY_DIR}/EBOOT.PBP"
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         DEPENDS ${PROJECT_NAME}
         USES_TERMINAL
-        COMMENT "Deploying EBOOT.PBP to PSP Memory Stick over USB..."
+        COMMENT "Deploying EBOOT.PBP and assets/ to PSP Memory Stick over USB..."
     )
 else()
     enable_testing()
