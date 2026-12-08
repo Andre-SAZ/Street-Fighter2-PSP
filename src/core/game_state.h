@@ -27,11 +27,16 @@ inline constexpr uint8_t kChargeRequiredFrames = 40;
 inline constexpr uint8_t kChargeReleaseWindow = 12;
 
 enum AudioEventBit : uint16_t {
-    kSfxWhiff    = 1u << 0,
-    kSfxHit      = 1u << 1,
-    kSfxBlock    = 1u << 2,
-    kSfxHadouken = 1u << 3,
-    kSfxKo       = 1u << 4,
+    kSfxWhiff     = 1u << 0,
+    kSfxHit       = 1u << 1,  // Heavy hit (default)
+    kSfxBlock     = 1u << 2,
+    kSfxHadouken  = 1u << 3,
+    kSfxKo        = 1u << 4,
+    kSfxHitLight  = 1u << 5,
+    kSfxSpecial   = 1u << 6,
+    kSfxKnockdown = 1u << 7,
+    kSfxDizzy     = 1u << 8,
+    kSfxFight     = 1u << 9,
 };
 
 enum class RoundPhase : uint8_t {

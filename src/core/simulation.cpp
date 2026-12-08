@@ -229,7 +229,11 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
     }
 
     if (!def.spawns_projectile) {
-        state.audio_events |= kSfxWhiff;
+        if (def.motion != MotionType::None && def.motion != MotionType::CloseThrow) {
+            state.audio_events |= kSfxSpecial;
+        } else {
+            state.audio_events |= kSfxWhiff;
+        }
     }
 }
 
@@ -377,6 +381,7 @@ void update_fighter(GameState& state, uint8_t idx) {
                 f.dizzy_frames = 110;
                 f.dizzy_meter = 0;
                 f.vx = 0;
+                state.audio_events |= kSfxDizzy;
             } else {
                 f.action = f.crouching ? FighterAction::Crouch : FighterAction::Idle;
                 f.action_frame = 0;
@@ -388,6 +393,7 @@ void update_fighter(GameState& state, uint8_t idx) {
 
     if (f.action == FighterAction::Knockdown) {
         ++f.action_frame;
+        const bool was_airborne = !is_grounded(f);
         if (is_grounded(f)) {
             apply_ground_friction(f);
         } else {
@@ -398,6 +404,9 @@ void update_fighter(GameState& state, uint8_t idx) {
         if (f.y >= kGroundY) {
             f.y = kGroundY;
             f.vy = 0;
+            if (was_airborne) {
+                state.audio_events |= kSfxKnockdown;
+            }
         }
         if (f.health > 0 && is_grounded(f)) {
             if (f.knockdown_frames > 0) --f.knockdown_frames;
@@ -686,7 +695,11 @@ void apply_impact(
         if (def.health < 0) def.health = 0;
         def.current_move = MoveId::None;
         def.move_hit_connected = false;
-        state.audio_events |= kSfxHit;
+        if (damage >= 100 || causes_knockdown) {
+            state.audio_events |= kSfxHit;
+        } else {
+            state.audio_events |= kSfxHitLight;
+        }
 
         // Combo counter, arcade score & Dizzy stun meter accumulation
         if (def.action == FighterAction::Hitstun || def.action == FighterAction::Dizzy) {
@@ -908,6 +921,7 @@ void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
         if (state.phase_timer > 0) --state.phase_timer;
         if (state.phase_timer == 0) {
             state.round_phase = RoundPhase::Fight;
+            state.audio_events |= kSfxFight;
         }
         update_fighter(state, 0);
         update_fighter(state, 1);

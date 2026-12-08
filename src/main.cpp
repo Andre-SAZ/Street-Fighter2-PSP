@@ -68,6 +68,7 @@ int main(int argc, char* argv[]) {
 
     sf2::platform::AudioContext audio;
     sf2::platform::audio_init(audio);
+    sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
 
     sf2::render::MatchAssets assets;
     bool has_sprites = false;
@@ -179,6 +180,7 @@ int main(int argc, char* argv[]) {
 
         // 1. TITLE SCREEN
         if (scene == Scene::Title) {
+            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             if (poll.menu_up)   { title_cursor = (title_cursor + 4) % 5; sf2::platform::audio_play_menu_blip(audio); }
             if (poll.menu_down) { title_cursor = (title_cursor + 1) % 5; sf2::platform::audio_play_menu_blip(audio); }
             if (title_cursor == 1) {
@@ -361,6 +363,7 @@ int main(int argc, char* argv[]) {
 
         // 7. POST-FIGHT WIN QUOTE SCREEN
         if (scene == Scene::WinQuote) {
+            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             if (poll.menu_confirm) {
                 if (world_tour_spar) {
                     if (state.rounds_won[0] >= 2) ++wt.victories;
@@ -441,7 +444,15 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        // 10. ACTIVE MATCH
+        // 10. ACTIVE MATCH (switch automatically to FightPinch when either fighter <= 25% HP!)
+        const bool p1_pinch = (state.fighters[0].health > 0) && (state.fighters[0].health * 4 <= state.fighters[0].max_health);
+        const bool p2_pinch = (state.fighters[1].health > 0) && (state.fighters[1].health * 4 <= state.fighters[1].max_health);
+        if (state.round_phase == sf2::core::RoundPhase::Fight && (p1_pinch || p2_pinch)) {
+            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::FightPinch);
+        } else {
+            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Fight);
+        }
+
         if (poll.toggle_hitboxes) {
             show_hitboxes = !show_hitboxes;
         }

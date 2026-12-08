@@ -6,6 +6,19 @@
 
 namespace sf2::platform {
 
+namespace {
+
+const char* bgm_path(BgmTrack track) {
+    switch (track) {
+        case BgmTrack::Menu:       return "assets/bgm/menu.wav";
+        case BgmTrack::Fight:      return "assets/bgm/fight.wav";
+        case BgmTrack::FightPinch: return "assets/bgm/fight_pinch.wav";
+        default:                   return nullptr;
+    }
+}
+
+}  // namespace
+
 bool audio_init(AudioContext& ctx) {
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         return false;
@@ -13,16 +26,45 @@ bool audio_init(AudioContext& ctx) {
     if (Mix_OpenAudio(22050, AUDIO_S16SYS, 2, 1024) != 0) {
         return false;
     }
-    Mix_AllocateChannels(8);
+    Mix_AllocateChannels(12);
+    Mix_VolumeMusic(70);  // Balanced so arcade SFX cut cleanly above BGM
 
-    ctx.sfx_whiff    = Mix_LoadWAV("assets/sfx/whiff.wav");
-    ctx.sfx_hit      = Mix_LoadWAV("assets/sfx/hit.wav");
-    ctx.sfx_block    = Mix_LoadWAV("assets/sfx/block.wav");
-    ctx.sfx_hadouken = Mix_LoadWAV("assets/sfx/hadouken.wav");
-    ctx.sfx_ko       = Mix_LoadWAV("assets/sfx/ko.wav");
+    ctx.sfx_whiff        = Mix_LoadWAV("assets/sfx/whiff.wav");
+    ctx.sfx_hit_light    = Mix_LoadWAV("assets/sfx/hit_light.wav");
+    ctx.sfx_hit_heavy    = Mix_LoadWAV("assets/sfx/hit_heavy.wav");
+    ctx.sfx_block        = Mix_LoadWAV("assets/sfx/block.wav");
+    ctx.sfx_hadouken     = Mix_LoadWAV("assets/sfx/hadouken.wav");
+    ctx.sfx_special      = Mix_LoadWAV("assets/sfx/special.wav");
+    ctx.sfx_knockdown    = Mix_LoadWAV("assets/sfx/knockdown.wav");
+    ctx.sfx_dizzy        = Mix_LoadWAV("assets/sfx/dizzy.wav");
+    ctx.sfx_fight        = Mix_LoadWAV("assets/sfx/fight.wav");
+    ctx.sfx_ko           = Mix_LoadWAV("assets/sfx/ko.wav");
+    ctx.sfx_menu_blip    = Mix_LoadWAV("assets/sfx/menu_blip.wav");
+    ctx.sfx_menu_confirm = Mix_LoadWAV("assets/sfx/menu_confirm.wav");
 
     ctx.initialized = true;
     return true;
+}
+
+void audio_set_bgm(AudioContext& ctx, BgmTrack track) {
+    if (!ctx.initialized || ctx.current_bgm == track) {
+        return;
+    }
+    Mix_HaltMusic();
+    if (ctx.music) {
+        Mix_FreeMusic(ctx.music);
+        ctx.music = nullptr;
+    }
+    ctx.current_bgm = track;
+
+    const char* path = bgm_path(track);
+    if (!path) {
+        return;
+    }
+    ctx.music = Mix_LoadMUS(path);
+    if (ctx.music) {
+        Mix_PlayMusic(ctx.music, -1);
+    }
 }
 
 void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
@@ -32,8 +74,11 @@ void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
     if ((event_mask & sf2::core::kSfxWhiff) && ctx.sfx_whiff) {
         Mix_PlayChannel(-1, ctx.sfx_whiff, 0);
     }
-    if ((event_mask & sf2::core::kSfxHit) && ctx.sfx_hit) {
-        Mix_PlayChannel(-1, ctx.sfx_hit, 0);
+    if ((event_mask & sf2::core::kSfxHitLight) && ctx.sfx_hit_light) {
+        Mix_PlayChannel(-1, ctx.sfx_hit_light, 0);
+    }
+    if ((event_mask & sf2::core::kSfxHit) && ctx.sfx_hit_heavy) {
+        Mix_PlayChannel(-1, ctx.sfx_hit_heavy, 0);
     }
     if ((event_mask & sf2::core::kSfxBlock) && ctx.sfx_block) {
         Mix_PlayChannel(-1, ctx.sfx_block, 0);
@@ -41,24 +86,44 @@ void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
     if ((event_mask & sf2::core::kSfxHadouken) && ctx.sfx_hadouken) {
         Mix_PlayChannel(-1, ctx.sfx_hadouken, 0);
     }
+    if ((event_mask & sf2::core::kSfxSpecial) && ctx.sfx_special) {
+        Mix_PlayChannel(-1, ctx.sfx_special, 0);
+    }
+    if ((event_mask & sf2::core::kSfxKnockdown) && ctx.sfx_knockdown) {
+        Mix_PlayChannel(-1, ctx.sfx_knockdown, 0);
+    }
+    if ((event_mask & sf2::core::kSfxDizzy) && ctx.sfx_dizzy) {
+        Mix_PlayChannel(-1, ctx.sfx_dizzy, 0);
+    }
+    if ((event_mask & sf2::core::kSfxFight) && ctx.sfx_fight) {
+        Mix_PlayChannel(-1, ctx.sfx_fight, 0);
+    }
     if ((event_mask & sf2::core::kSfxKo) && ctx.sfx_ko) {
         Mix_PlayChannel(-1, ctx.sfx_ko, 0);
     }
 }
 
 void audio_play_menu_blip(const AudioContext& ctx) {
-    if (ctx.initialized && ctx.sfx_block) {
-        Mix_PlayChannel(-1, ctx.sfx_block, 0);
+    if (ctx.initialized && ctx.sfx_menu_blip) {
+        Mix_PlayChannel(-1, ctx.sfx_menu_blip, 0);
     }
 }
 
 void audio_play_menu_confirm(const AudioContext& ctx) {
-    if (ctx.initialized && ctx.sfx_hit) {
-        Mix_PlayChannel(-1, ctx.sfx_hit, 0);
+    if (ctx.initialized && ctx.sfx_menu_confirm) {
+        Mix_PlayChannel(-1, ctx.sfx_menu_confirm, 0);
     }
 }
 
 void audio_shutdown(AudioContext& ctx) {
+    if (ctx.initialized) {
+        Mix_HaltMusic();
+        Mix_HaltChannel(-1);
+    }
+    if (ctx.music) {
+        Mix_FreeMusic(ctx.music);
+        ctx.music = nullptr;
+    }
     auto free_chunk = [](Mix_Chunk*& c) {
         if (c) {
             Mix_FreeChunk(c);
@@ -66,10 +131,17 @@ void audio_shutdown(AudioContext& ctx) {
         }
     };
     free_chunk(ctx.sfx_whiff);
-    free_chunk(ctx.sfx_hit);
+    free_chunk(ctx.sfx_hit_light);
+    free_chunk(ctx.sfx_hit_heavy);
     free_chunk(ctx.sfx_block);
     free_chunk(ctx.sfx_hadouken);
+    free_chunk(ctx.sfx_special);
+    free_chunk(ctx.sfx_knockdown);
+    free_chunk(ctx.sfx_dizzy);
+    free_chunk(ctx.sfx_fight);
     free_chunk(ctx.sfx_ko);
+    free_chunk(ctx.sfx_menu_blip);
+    free_chunk(ctx.sfx_menu_confirm);
 
     if (ctx.initialized) {
         Mix_CloseAudio();
