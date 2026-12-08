@@ -61,6 +61,8 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
     switch (f.action) {
         case sf2::core::FighterAction::Knockdown:
             return 12;
+        case sf2::core::FighterAction::Dizzy:
+            return ((f.action_frame / 10) % 2 == 0) ? 11 : 0;
         case sf2::core::FighterAction::Hitstun:
             return 11;
         case sf2::core::FighterAction::Blockstun:
@@ -315,11 +317,23 @@ void render_match_frame(
 ) {
     const int cam_x = sf2::core::to_px(state.camera_x);
 
-    // 1. Stage background with smooth parallax scroll across 768px arena
+    // 1. Stage background with smooth parallax + classic SF2 floor perspective line-scroll!
     if (assets.stage) {
-        const int parallax_shift = -(cam_x - (sf2::core::kStageWidth - sf2::core::kViewportWidth) / 2) / 3;
-        SDL_Rect bg_dst{parallax_shift - 60, 0, sf2::core::kViewportWidth + 120, sf2::core::kViewportHeight};
-        SDL_RenderCopy(renderer, assets.stage, nullptr, &bg_dst);
+        const int cam_delta = cam_x - (sf2::core::kStageWidth - sf2::core::kViewportWidth) / 2;
+        // Upper sky/walls (parallax 1/3)
+        SDL_Rect sky_src{0, 0, 480, 228};
+        SDL_Rect sky_dst{-cam_delta / 3 - 56, 0, sf2::core::kViewportWidth + 112, 228};
+        SDL_RenderCopy(renderer, assets.stage, &sky_src, &sky_dst);
+
+        // Classic SF2 floor perspective strips (progressively faster scroll toward bottom!)
+        for (int s = 0; s < 4; ++s) {
+            const int sy = 228 + s * 11;
+            const int sh = (s == 3) ? (272 - sy) : 11;
+            const int shift = -(cam_delta * (4 + s * 2)) / 10;
+            SDL_Rect fsrc{0, sy, 480, sh};
+            SDL_Rect fdst{shift - 96, sy, sf2::core::kViewportWidth + 192, sh};
+            SDL_RenderCopy(renderer, assets.stage, &fsrc, &fdst);
+        }
     } else {
         SDL_SetRenderDrawColor(renderer, 18, 22, 34, 255);
         SDL_RenderClear(renderer);
@@ -332,6 +346,21 @@ void render_match_frame(
 
     draw_fighter_sprite(renderer, assets.fighters[first], state.fighters[first], cam_x, hitstop_flash);
     draw_fighter_sprite(renderer, assets.fighters[second], state.fighters[second], cam_x, hitstop_flash);
+
+    // Spinning Dizzy stars overhead when stunned!
+    for (int i = 0; i < 2; ++i) {
+        if (state.fighters[i].action == sf2::core::FighterAction::Dizzy) {
+            const int fx = sf2::core::to_px(state.fighters[i].x) - cam_x;
+            const int fy = sf2::core::to_px(state.fighters[i].y) - 96;
+            for (int s = 0; s < 3; ++s) {
+                const int phase = static_cast<int>((state.frame * 6 + s * 20) % 60);
+                const int ox = (phase < 30) ? (phase - 15) : (45 - phase);
+                SDL_SetRenderDrawColor(renderer, 255, 232, 60, 255);
+                SDL_Rect star{fx + ox - 2, fy + (s % 2) * 4, 5, 5};
+                SDL_RenderFillRect(renderer, &star);
+            }
+        }
+    }
 
     // 3. Projectiles (Hadouken)
     for (uint8_t i = 0; i < sf2::core::kMaxProjectiles; ++i) {
@@ -366,8 +395,40 @@ void render_match_frame(
         draw_hitbox_overlay(renderer, state.fighters[1], cam_x);
     }
 
-    // 5. HUD
+    // 5. HUD + Combo counter + Training Input History strip
     draw_hud(renderer, state, dummy_mode, show_hitboxes);
+
+    // Score display at very top
+    char sc1[16] = {};
+    std::snprintf(sc1, sizeof(sc1), "%06u", static_cast<unsigned>(state.score[0]));
+    SDL_SetRenderDrawColor(renderer, 240, 242, 255, 255);
+    draw_pixel_text(renderer, sc1, 20, 4, 1);
+
+    // Combo counter badge
+    if (state.combo_count[0] >= 2) {
+        char cb[16] = {};
+        std::snprintf(cb, sizeof(cb), "%u HIT!", static_cast<unsigned>(state.combo_count[0]));
+        SDL_SetRenderDrawColor(renderer, 255, 225, 48, 255);
+        draw_pixel_text(renderer, cb, 24, 62, 2);
+    }
+
+    // Training Input History strip when Hitbox/Debug overlay is active
+    if (show_hitboxes) {
+        const auto& buf = state.fighters[0].input_buffer;
+        for (uint8_t age = 0; age < buf.count && age < 8; ++age) {
+            const auto in = buf.get(age);
+            const uint8_t dir = sf2::core::to_numpad_dir(in, state.fighters[0].facing);
+            char row[16] = {};
+            std::snprintf(
+                row, sizeof(row), "%u %c%c",
+                static_cast<unsigned>(dir),
+                in.has(sf2::core::kAnyPunchMask) ? 'P' : '.',
+                in.has(sf2::core::kAnyKickMask)  ? 'K' : '.'
+            );
+            SDL_SetRenderDrawColor(renderer, 140, 235, 165, 220);
+            draw_pixel_text(renderer, row, 10, 88 + age * 12, 1);
+        }
+    }
 
     SDL_RenderPresent(renderer);
 }

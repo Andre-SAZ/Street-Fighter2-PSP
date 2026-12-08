@@ -195,7 +195,7 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
     switch (input.dummy_mode) {
         case DummyMode::Cpu:
             result.p1_input = pad;
-            result.p2_input = sf2::ai::cpu_ai_decide(state, 1);
+            result.p2_input = sf2::ai::cpu_ai_decide(state, 1, input.cpu_difficulty);
             break;
         case DummyMode::Idle:
             result.p1_input = pad;

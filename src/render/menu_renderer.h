@@ -22,8 +22,35 @@ void render_options_screen(
     SDL_Renderer* r,
     int cursor,
     int turbo_stars,
+    int cpu_difficulty,
     sf2::platform::ControlScheme scheme,
     bool show_hitboxes
+);
+
+void render_map_travel_screen(
+    SDL_Renderer* r,
+    uint32_t frame,
+    sf2::core::CharacterId from_char,
+    sf2::core::CharacterId to_char,
+    int arcade_stage,
+    int progress_pct
+);
+
+void render_win_quote_screen(
+    SDL_Renderer* r,
+    sf2::core::CharacterId winner_char,
+    sf2::core::CharacterId loser_char,
+    uint32_t score,
+    bool perfect,
+    SDL_Texture* winner_sheet
+);
+
+void render_ending_screen(
+    SDL_Renderer* r,
+    uint32_t frame,
+    sf2::core::CharacterId champ_char,
+    uint32_t final_score,
+    SDL_Texture* champ_sheet
 );
 
 void render_char_select_screen(

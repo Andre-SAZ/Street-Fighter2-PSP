@@ -131,13 +131,21 @@ void update_charge_and_mash(FighterState& f) {
     // Kick mash tracker (for Chun-Li Lightning Legs)
     if (f.kick_mash_timer > 0) {
         --f.kick_mash_timer;
-        if (f.kick_mash_timer == 0) {
-            f.kick_mash_count = 0;
-        }
+        if (f.kick_mash_timer == 0) f.kick_mash_count = 0;
     }
     if (f.input_buffer.button_just_pressed(kAnyKickMask)) {
         if (f.kick_mash_count < 10) ++f.kick_mash_count;
         f.kick_mash_timer = 24;
+    }
+
+    // Punch mash tracker (for Honda / Blanka & Dizzy recovery!)
+    if (f.punch_mash_timer > 0) {
+        --f.punch_mash_timer;
+        if (f.punch_mash_timer == 0) f.punch_mash_count = 0;
+    }
+    if (f.input_buffer.button_just_pressed(kAnyPunchMask)) {
+        if (f.punch_mash_count < 10) ++f.punch_mash_count;
+        f.punch_mash_timer = 24;
     }
 }
 
@@ -313,6 +321,28 @@ void update_fighter(GameState& state, uint8_t idx) {
     if (f.wakeup_invuln > 0) {
         --f.wakeup_invuln;
     }
+    if (f.dizzy_meter > 0 && f.action != FighterAction::Hitstun && f.action != FighterAction::Dizzy) {
+        f.dizzy_meter = (f.dizzy_meter > 2) ? static_cast<uint16_t>(f.dizzy_meter - 2) : 0;
+    }
+
+    // Dizzy state (stars overhead; mashing buttons/directions recovers faster!)
+    if (f.action == FighterAction::Dizzy) {
+        ++f.action_frame;
+        apply_ground_friction(f);
+        f.x = clamp_stage_x(f.x + f.vx);
+        if (f.dizzy_frames > 0) {
+            --f.dizzy_frames;
+            if (f.input_buffer.button_just_pressed(kAnyPunchMask | kAnyKickMask) && f.dizzy_frames > 4) {
+                f.dizzy_frames = static_cast<uint8_t>(f.dizzy_frames - 4);
+            }
+        }
+        if (f.dizzy_frames == 0) {
+            f.action = FighterAction::Idle;
+            f.action_frame = 0;
+            f.dizzy_meter = 0;
+        }
+        return;
+    }
 
     if (f.action == FighterAction::Hitstun || f.action == FighterAction::Blockstun) {
         ++f.action_frame;
@@ -329,9 +359,18 @@ void update_fighter(GameState& state, uint8_t idx) {
             f.vy = 0;
         }
         if (f.stun_frames == 0 && is_grounded(f)) {
-            f.action = f.crouching ? FighterAction::Crouch : FighterAction::Idle;
-            f.action_frame = 0;
-            f.vx = 0;
+            state.combo_count[1 - idx] = 0;
+            if (f.dizzy_meter >= 360) {
+                f.action = FighterAction::Dizzy;
+                f.action_frame = 0;
+                f.dizzy_frames = 110;
+                f.dizzy_meter = 0;
+                f.vx = 0;
+            } else {
+                f.action = f.crouching ? FighterAction::Crouch : FighterAction::Idle;
+                f.action_frame = 0;
+                f.vx = 0;
+            }
         }
         return;
     }
@@ -612,6 +651,21 @@ void apply_impact(
         def.move_hit_connected = false;
         state.audio_events |= kSfxHit;
 
+        // Combo counter, arcade score & Dizzy stun meter accumulation
+        if (def.action == FighterAction::Hitstun || def.action == FighterAction::Dizzy) {
+            if (state.combo_count[attacker_idx] < 99) ++state.combo_count[attacker_idx];
+        } else {
+            state.combo_count[attacker_idx] = 1;
+        }
+        state.score[attacker_idx] += static_cast<uint32_t>(damage) * 10u;
+
+        if (def.action == FighterAction::Dizzy) {
+            def.dizzy_frames = 0;
+            def.dizzy_meter = 0;
+        } else {
+            def.dizzy_meter = static_cast<uint16_t>(def.dizzy_meter + damage);
+        }
+
         if (causes_knockdown || def.health <= 0) {
             def.action = FighterAction::Knockdown;
             def.action_frame = 0;
@@ -745,8 +799,22 @@ void evaluate_round_end(GameState& state) {
 
     if (winner != 0) {
         state.round_over = winner;
-        if (winner == 1 && state.rounds_won[0] < 2) ++state.rounds_won[0];
-        if (winner == 2 && state.rounds_won[1] < 2) ++state.rounds_won[1];
+        state.perfect_round = false;
+        if (winner == 1) {
+            if (state.rounds_won[0] < 2) ++state.rounds_won[0];
+            state.score[0] += 5000u + static_cast<uint32_t>(state.round_timer_frames / 60u) * 100u;
+            if (state.fighters[0].health >= state.fighters[0].max_health) {
+                state.perfect_round = true;
+                state.score[0] += 30000u;
+            }
+        } else if (winner == 2) {
+            if (state.rounds_won[1] < 2) ++state.rounds_won[1];
+            state.score[1] += 5000u + static_cast<uint32_t>(state.round_timer_frames / 60u) * 100u;
+            if (state.fighters[1].health >= state.fighters[1].max_health) {
+                state.perfect_round = true;
+                state.score[1] += 30000u;
+            }
+        }
 
         if (by_ko) {
             state.round_phase = RoundPhase::KoSlowMo;

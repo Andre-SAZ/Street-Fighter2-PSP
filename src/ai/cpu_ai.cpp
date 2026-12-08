@@ -26,7 +26,11 @@ uint16_t dir_back(int8_t facing) {
 
 }  // namespace
 
-sf2::core::InputFrame cpu_ai_decide(const sf2::core::GameState& state, uint8_t cpu_idx) {
+sf2::core::InputFrame cpu_ai_decide(
+    const sf2::core::GameState& state,
+    uint8_t cpu_idx,
+    uint8_t difficulty
+) {
     sf2::core::InputFrame out{};
     if (state.round_phase != sf2::core::RoundPhase::Fight) {
         return out;
@@ -50,9 +54,10 @@ sf2::core::InputFrame cpu_ai_decide(const sf2::core::GameState& state, uint8_t c
         }
     }
 
-    // 2. React to opponent melee attack at close range (guard ~70% of the time)
+    // 2. React to opponent melee attack at close range (guard scales with difficulty 0..7★)
     if (opp.action == sf2::core::FighterAction::Attack && dist < 105) {
-        if ((det_hash(state.frame / 12u + cpu_idx) % 10u) < 7u) {
+        const uint32_t guard_threshold = static_cast<uint32_t>(2 + difficulty);
+        if ((det_hash(state.frame / 12u + cpu_idx) % 10u) < guard_threshold) {
             out.buttons |= back;
             const sf2::core::MoveDef& m = sf2::core::get_move_def(opp.current_move);
             if (m.hit_height == sf2::core::HitHeight::Low) {

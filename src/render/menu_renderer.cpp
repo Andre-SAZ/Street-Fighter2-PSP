@@ -289,31 +289,31 @@ void render_title_screen(
     SDL_SetRenderDrawColor(r, 235, 235, 248, 255);
     draw_centered_text(r, "HYPER FIGHTING", 94, 2);
 
-    // Authentic SF2 Turbo SNES 4-item mode menu
-    const char* items[4] = {
+    // Authentic SF2 Turbo SNES mode menu (+ World Tour 2D!)
+    const char* items[5] = {
         "NORMAL",
         "TURBO",
         "VS BATTLE",
+        "WORLD TOUR",
         "OPTION"
     };
 
-    for (int i = 0; i < 4; ++i) {
-        const int y = 128 + i * 24;
+    for (int i = 0; i < 5; ++i) {
+        const int y = 118 + i * 21;
         const bool sel = (i == selected_item);
         if (sel) {
             SDL_SetRenderDrawColor(r, 255, 215, 42, 255);
             if ((frame / 10u) % 2u == 0) {
-                draw_pixel_text(r, ">", 142, y, 2);
+                draw_pixel_text(r, ">", 138, y, 2);
             }
         } else {
             SDL_SetRenderDrawColor(r, 185, 195, 220, 255);
         }
-        draw_pixel_text(r, items[i], 162, y, 2);
+        draw_pixel_text(r, items[i], 158, y, 2);
 
-        // Draw authentic golden Turbo Speed Stars next to TURBO!
         if (i == 1) {
             for (int s = 0; s < 4; ++s) {
-                draw_star(r, 246 + s * 14, y, s < turbo_stars);
+                draw_star(r, 242 + s * 14, y, s < turbo_stars);
             }
         }
     }
@@ -331,6 +331,7 @@ void render_options_screen(
     SDL_Renderer* r,
     int cursor,
     int turbo_stars,
+    int cpu_difficulty,
     sf2::platform::ControlScheme scheme,
     bool show_hitboxes
 ) {
@@ -338,43 +339,196 @@ void render_options_screen(
     SDL_RenderClear(r);
 
     SDL_SetRenderDrawColor(r, 255, 218, 52, 255);
-    draw_centered_text(r, "OPTION MODE", 22, 3);
+    draw_centered_text(r, "OPTION MODE", 20, 3);
 
-    const char* labels[4] = {
+    const char* labels[5] = {
         "TURBO SPEED",
+        "DIFFICULTY",
         "CONTROLS",
         "HITBOXES",
         "EXIT"
     };
 
-    for (int i = 0; i < 4; ++i) {
-        const int y = 76 + i * 34;
+    for (int i = 0; i < 5; ++i) {
+        const int y = 66 + i * 30;
         const bool sel = (i == cursor);
         if (sel) {
             SDL_SetRenderDrawColor(r, 255, 220, 50, 255);
-            draw_pixel_text(r, ">", 56, y, 2);
+            draw_pixel_text(r, ">", 52, y, 2);
         } else {
             SDL_SetRenderDrawColor(r, 200, 215, 240, 255);
         }
-        draw_pixel_text(r, labels[i], 76, y, 2);
+        draw_pixel_text(r, labels[i], 72, y, 2);
 
         if (i == 0) {
             for (int s = 0; s < 4; ++s) {
-                draw_star(r, 260 + s * 16, y, s < turbo_stars);
+                draw_star(r, 250 + s * 16, y, s < turbo_stars);
             }
         } else if (i == 1) {
+            for (int s = 0; s < 7; ++s) {
+                draw_star(r, 250 + s * 14, y, s < cpu_difficulty);
+            }
+        } else if (i == 2) {
             const char* val = (scheme == sf2::platform::ControlScheme::Classic6Button) ? "6 BUTTONS" : "4 BUTTONS";
             SDL_SetRenderDrawColor(r, 110, 235, 255, 255);
-            draw_pixel_text(r, val, 260, y, 2);
-        } else if (i == 2) {
+            draw_pixel_text(r, val, 250, y, 2);
+        } else if (i == 3) {
             const char* val = show_hitboxes ? "ON" : "OFF";
             SDL_SetRenderDrawColor(r, show_hitboxes ? 100 : 210, show_hitboxes ? 245 : 130, 120, 255);
-            draw_pixel_text(r, val, 260, y, 2);
+            draw_pixel_text(r, val, 250, y, 2);
         }
     }
 
     SDL_SetRenderDrawColor(r, 175, 195, 230, 255);
-    draw_centered_text(r, "LEFT/RIGHT: CHANGE   O/START: BACK", 238, 1);
+    draw_centered_text(r, "LEFT/RIGHT: CHANGE   O/START: BACK", 240, 1);
+
+    SDL_RenderPresent(r);
+}
+
+void render_map_travel_screen(
+    SDL_Renderer* r,
+    uint32_t frame,
+    sf2::core::CharacterId from_char,
+    sf2::core::CharacterId to_char,
+    int arcade_stage,
+    int progress_pct
+) {
+    SDL_SetRenderDrawColor(r, 16, 40, 136, 255);
+    SDL_RenderClear(r);
+
+    const auto& from_p = sf2::core::get_fighter_profile(from_char);
+    const auto& to_p = sf2::core::get_fighter_profile(to_char);
+
+    char hdr[40] = {};
+    std::snprintf(hdr, sizeof(hdr), "NEXT STAGE %d  -  %s", arcade_stage, to_p.country);
+    SDL_SetRenderDrawColor(r, 255, 222, 48, 255);
+    draw_centered_text(r, hdr, 7, 2);
+
+    draw_world_map(r);
+
+    // Dotted red flight path + animated airplane!
+    const int steps = 14;
+    for (int i = 0; i <= steps; ++i) {
+        const int px = from_p.map_x + ((to_p.map_x - from_p.map_x) * i) / steps;
+        const int py = from_p.map_y + ((to_p.map_y - from_p.map_y) * i) / steps;
+        if (i * 100 <= progress_pct * steps) {
+            SDL_SetRenderDrawColor(r, 255, 65, 65, 255);
+            SDL_Rect dot{px - 1, py - 1, 3, 3};
+            SDL_RenderFillRect(r, &dot);
+        }
+    }
+
+    const int ax = from_p.map_x + ((to_p.map_x - from_p.map_x) * progress_pct) / 100;
+    const int ay = from_p.map_y + ((to_p.map_y - from_p.map_y) * progress_pct) / 100;
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SDL_Rect plane_body{ax - 6, ay - 2, 12, 4};
+    SDL_Rect plane_wing{ax - 2, ay - 6, 4, 12};
+    SDL_RenderFillRect(r, &plane_body);
+    SDL_RenderFillRect(r, &plane_wing);
+
+    if ((frame / 8u) % 2u == 0) {
+        SDL_SetRenderDrawColor(r, 255, 225, 55, 255);
+        SDL_Rect dest{to_p.map_x - 10, to_p.map_y - 8, 20, 16};
+        SDL_RenderDrawRect(r, &dest);
+    }
+
+    char sub[48] = {};
+    std::snprintf(sub, sizeof(sub), "%s  VS  %s", from_p.name, to_p.name);
+    SDL_SetRenderDrawColor(r, 245, 248, 255, 255);
+    draw_centered_text(r, sub, 168, 3);
+
+    SDL_SetRenderDrawColor(r, 155, 215, 255, 255);
+    draw_centered_text(r, to_p.country, 210, 2);
+
+    SDL_RenderPresent(r);
+}
+
+void render_win_quote_screen(
+    SDL_Renderer* r,
+    sf2::core::CharacterId winner_char,
+    sf2::core::CharacterId loser_char,
+    uint32_t score,
+    bool perfect,
+    SDL_Texture* winner_sheet
+) {
+    (void)loser_char;
+    SDL_SetRenderDrawColor(r, 12, 22, 68, 255);
+    SDL_RenderClear(r);
+
+    const auto& win_p = sf2::core::get_fighter_profile(winner_char);
+
+    // Winner portrait box
+    SDL_Rect box{28, 28, 126, 126};
+    SDL_SetRenderDrawColor(r, 20, 38, 108, 255);
+    SDL_RenderFillRect(r, &box);
+    SDL_SetRenderDrawColor(r, 255, 215, 52, 255);
+    SDL_RenderDrawRect(r, &box);
+    draw_fighter_preview(r, winner_sheet, 36, 36, 110, 110, false);
+
+    // Winner name & score
+    draw_mini_flag(r, winner_char, 174, 34, 22, 14);
+    SDL_SetRenderDrawColor(r, 255, 225, 55, 255);
+    draw_pixel_text(r, win_p.name, 204, 32, 3);
+    SDL_SetRenderDrawColor(r, 120, 235, 255, 255);
+    draw_pixel_text(r, "WINS!", 204, 60, 3);
+
+    char sc_buf[32] = {};
+    std::snprintf(sc_buf, sizeof(sc_buf), "SCORE: %06u", static_cast<unsigned>(score));
+    SDL_SetRenderDrawColor(r, 245, 245, 250, 255);
+    draw_pixel_text(r, sc_buf, 174, 98, 2);
+
+    if (perfect) {
+        SDL_SetRenderDrawColor(r, 255, 215, 45, 255);
+        draw_pixel_text(r, "PERFECT BONUS +30000!", 174, 124, 2);
+    }
+
+    // Classic SF2 win quote banner at bottom
+    SDL_Rect qbox{18, 174, sf2::core::kViewportWidth - 36, 56};
+    SDL_SetRenderDrawColor(r, 8, 12, 34, 240);
+    SDL_RenderFillRect(r, &qbox);
+    SDL_SetRenderDrawColor(r, 95, 145, 235, 255);
+    SDL_RenderDrawRect(r, &qbox);
+
+    SDL_SetRenderDrawColor(r, 255, 248, 220, 255);
+    draw_centered_text(r, win_p.win_quote, 196, 1);
+
+    SDL_SetRenderDrawColor(r, 155, 210, 255, 255);
+    draw_centered_text(r, "PRESS X OR START TO CONTINUE", 246, 1);
+
+    SDL_RenderPresent(r);
+}
+
+void render_ending_screen(
+    SDL_Renderer* r,
+    uint32_t frame,
+    sf2::core::CharacterId champ_char,
+    uint32_t final_score,
+    SDL_Texture* champ_sheet
+) {
+    SDL_SetRenderDrawColor(r, 8, 10, 24, 255);
+    SDL_RenderClear(r);
+
+    const auto& p = sf2::core::get_fighter_profile(champ_char);
+
+    SDL_SetRenderDrawColor(r, 255, 215, 42, 255);
+    draw_centered_text(r, "CONGRATULATIONS!", 18, 3);
+    SDL_SetRenderDrawColor(r, 110, 235, 255, 255);
+    draw_centered_text(r, "WORLD WARRIOR CHAMPION", 46, 2);
+
+    draw_fighter_preview(r, champ_sheet, (sf2::core::kViewportWidth - 110) / 2, 66, 110, 110, false);
+
+    SDL_SetRenderDrawColor(r, 255, 240, 130, 255);
+    draw_centered_text(r, p.name, 182, 3);
+
+    char sc_buf[36] = {};
+    std::snprintf(sc_buf, sizeof(sc_buf), "FINAL SCORE: %07u", static_cast<unsigned>(final_score));
+    SDL_SetRenderDrawColor(r, 245, 248, 255, 255);
+    draw_centered_text(r, sc_buf, 212, 2);
+
+    if ((frame / 20u) % 2u == 0) {
+        SDL_SetRenderDrawColor(r, 175, 200, 235, 255);
+        draw_centered_text(r, "THANK YOU FOR PLAYING! PRESS START", 244, 1);
+    }
 
     SDL_RenderPresent(r);
 }

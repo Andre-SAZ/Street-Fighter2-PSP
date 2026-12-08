@@ -51,7 +51,8 @@ enum class FighterAction : uint8_t {
     Attack,
     Hitstun,
     Blockstun,
-    Knockdown
+    Knockdown,
+    Dizzy
 };
 
 struct FighterState {
@@ -75,13 +76,19 @@ struct FighterState {
     uint8_t knockdown_frames = 0;
     uint8_t wakeup_invuln = 0;
 
-    // Deterministic Charge (Guile) & Mash (Chun-Li) counters
+    // Classic SF2 Dizzy (invisible stun meter)
+    uint16_t dizzy_meter = 0;
+    uint8_t dizzy_frames = 0;
+
+    // Deterministic Charge (Guile) & Mash (Chun-Li / Honda / Blanka) counters
     uint8_t back_charge = 0;
     uint8_t back_charge_window = 0;
     uint8_t down_charge = 0;
     uint8_t down_charge_window = 0;
     uint8_t kick_mash_count = 0;
     uint8_t kick_mash_timer = 0;
+    uint8_t punch_mash_count = 0;
+    uint8_t punch_mash_timer = 0;
 
     InputBuffer input_buffer = {};
     MoveId move_slots[kMaxMoveSlots] = {};
@@ -123,6 +130,10 @@ struct GameState {
     RoundPhase round_phase = RoundPhase::Fight;
     uint16_t phase_timer = 0;
     uint8_t round_over = 0;  // 0 = ongoing, 1 = P1 wins round/match, 2 = P2 wins, 3 = draw
+    bool perfect_round = false;
+
+    uint32_t score[2] = {0, 0};
+    uint8_t combo_count[2] = {0, 0};
 
     Fixed camera_x = 0;      // Left edge of 480px viewport in world coordinates
 

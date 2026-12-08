@@ -7,7 +7,11 @@
 
 namespace sf2::ai {
 
-// 100% deterministic CPU fighter AI: reads only const GameState& and outputs an InputFrame.
-sf2::core::InputFrame cpu_ai_decide(const sf2::core::GameState& state, uint8_t cpu_idx);
+// 100% deterministic CPU fighter AI (difficulty: 0..7 stars).
+sf2::core::InputFrame cpu_ai_decide(
+    const sf2::core::GameState& state,
+    uint8_t cpu_idx,
+    uint8_t difficulty = 3
+);
 
 }  // namespace sf2::ai

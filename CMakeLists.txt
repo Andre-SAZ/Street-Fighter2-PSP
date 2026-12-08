@@ -6,10 +6,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Platform-independent deterministic combat core + CPU AI (zero SDL2 / PSP dependencies).
+# Platform-independent deterministic combat core, CPU AI & Rollback Netcode (zero SDL2 / PSP deps).
 add_library(sf2_core STATIC
     src/core/simulation.cpp
     src/ai/cpu_ai.cpp
+    src/net/rollback.cpp
 )
 
 target_include_directories(sf2_core PUBLIC
@@ -39,6 +40,7 @@ if(PSP)
         src/render/debug_renderer.cpp
         src/render/menu_renderer.cpp
         src/render/sprite_renderer.cpp
+        src/world_tour/world_tour.cpp
     )
 
     target_include_directories(${PROJECT_NAME} PRIVATE
@@ -63,8 +65,8 @@ if(PSP)
 
     create_pbp_file(
         TARGET ${PROJECT_NAME}
-        ICON_PATH NULL
-        BACKGROUND_PATH NULL
+        ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/xmb/icon0.png"
+        BACKGROUND_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/xmb/pic1.png"
         PREVIEW_PATH NULL
         TITLE "SF2 Turbo PSP"
         VERSION 01.00

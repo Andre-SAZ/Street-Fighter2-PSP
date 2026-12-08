@@ -8,6 +8,7 @@
 #include "render/debug_renderer.h"
 #include "render/menu_renderer.h"
 #include "render/sprite_renderer.h"
+#include "world_tour/world_tour.h"
 
 #include <SDL2/SDL.h>
 #include <cstdint>
@@ -20,9 +21,13 @@ enum class Scene : uint8_t {
     Title = 0,
     Options,
     CharSelect,
+    MapTravel,
     VsScreen,
     Match,
-    Continue
+    WinQuote,
+    Continue,
+    Ending,
+    WorldTour
 };
 
 int move_grid_cursor(int cur, int dcol, int drow) {
@@ -33,7 +38,6 @@ int move_grid_cursor(int cur, int dcol, int drow) {
 
 uint64_t get_sim_hz(bool turbo_mode, int turbo_stars) {
     if (!turbo_mode) return 60u;
-    // Authentic SF2 Turbo star speeds: 1★=66Hz, 2★=72Hz, 3★=78Hz, 4★=84Hz
     return static_cast<uint64_t>(60 + turbo_stars * 6);
 }
 
@@ -60,23 +64,30 @@ int main(int argc, char* argv[]) {
     sf2::core::GameState state;
     sf2::core::sim_init(state);
 
+    sf2::world_tour::WorldTourState wt;
+    sf2::world_tour::wt_init(wt);
+
     Scene scene = Scene::Title;
-    int title_cursor = 0;      // 0=NORMAL, 1=TURBO, 2=VS BATTLE, 3=OPTION
+    int title_cursor = 0;      // 0=NORMAL, 1=TURBO, 2=VS BATTLE, 3=WORLD TOUR, 4=OPTION
     int options_cursor = 0;
-    int turbo_stars = 2;       // 1..4 stars
+    int turbo_stars = 2;       // 1..4
     bool turbo_mode = false;
     bool vs_cpu = true;
     bool arcade_mode = true;
+    bool world_tour_spar = false;
     int arcade_stage = 1;
+    uint32_t arcade_total_score = 0;
 
-    int p1_grid = 0;           // Ryu
-    int p2_grid = 6;           // Ken
+    int p1_grid = 0;
+    int p2_grid = 6;
+    sf2::core::CharacterId travel_from = sf2::core::CharacterId::Ryu;
     int loaded_preview_p1 = -1;
     int loaded_preview_p2 = -1;
     bool picking_p2 = false;
     bool show_hitboxes = false;
 
     uint32_t ui_frame = 0;
+    uint32_t map_timer = 0;
     uint32_t vs_timer = 0;
     uint32_t continue_timer = 0;
 
@@ -97,19 +108,29 @@ int main(int argc, char* argv[]) {
         }
     };
 
+    auto load_match_assets = [&](sf2::core::CharacterId p1_id, sf2::core::CharacterId p2_id) {
+        const auto& p1_prof = sf2::core::get_fighter_profile(p1_id);
+        const auto& p2_prof = sf2::core::get_fighter_profile(p2_id);
+        // Load opponent's authentic country stage!
+        has_sprites = sf2::render::assets_load_match(
+            assets, video.renderer, p2_prof.stage_path,
+            p1_prof.sheet_path, p2_prof.sheet_path
+        );
+        loaded_preview_p1 = -1;
+        loaded_preview_p2 = -1;
+    };
+
     auto enter_vs_screen = [&]() {
         const auto p1_id = sf2::core::kSelectGridOrder[p1_grid];
         const auto p2_id = sf2::core::kSelectGridOrder[p2_grid];
-        const auto& p1_prof = sf2::core::get_fighter_profile(p1_id);
-        const auto& p2_prof = sf2::core::get_fighter_profile(p2_id);
-        has_sprites = sf2::render::assets_load_match(
-            assets, video.renderer, "assets/stages/dojo.png",
-            p1_prof.sheet_path, p2_prof.sheet_path
-        );
-        loaded_preview_p1 = p1_grid;
-        loaded_preview_p2 = p2_grid;
-        vs_timer = 110;
+        load_match_assets(p1_id, p2_id);
+        vs_timer = 100;
         scene = Scene::VsScreen;
+    };
+
+    auto enter_map_travel = [&]() {
+        map_timer = 95;
+        scene = Scene::MapTravel;
     };
 
     auto start_match = [&]() {
@@ -117,6 +138,10 @@ int main(int argc, char* argv[]) {
         const auto p2_id = sf2::core::kSelectGridOrder[p2_grid];
         input.dummy_mode = vs_cpu ? sf2::platform::DummyMode::Cpu : sf2::platform::DummyMode::Idle;
         sf2::core::sim_init_match(state, p1_id, p2_id, false);
+        state.score[0] = arcade_total_score;
+        if (world_tour_spar) {
+            sf2::world_tour::wt_apply_avatar_moveset(wt, state);
+        }
         scene = Scene::Match;
     };
 
@@ -138,18 +163,20 @@ int main(int argc, char* argv[]) {
 
         // 1. TITLE SCREEN
         if (scene == Scene::Title) {
-            if (poll.menu_up)   title_cursor = (title_cursor + 3) % 4;
-            if (poll.menu_down) title_cursor = (title_cursor + 1) % 4;
+            if (poll.menu_up)   title_cursor = (title_cursor + 4) % 5;
+            if (poll.menu_down) title_cursor = (title_cursor + 1) % 5;
             if (title_cursor == 1) {
                 if (poll.menu_left && turbo_stars > 1)  --turbo_stars;
                 if (poll.menu_right && turbo_stars < 4) ++turbo_stars;
             }
             if (poll.menu_confirm) {
+                world_tour_spar = false;
                 if (title_cursor == 0 || title_cursor == 1) {
                     turbo_mode = (title_cursor == 1);
                     vs_cpu = true;
                     arcade_mode = true;
                     arcade_stage = 1;
+                    arcade_total_score = 0;
                     picking_p2 = false;
                     scene = Scene::CharSelect;
                 } else if (title_cursor == 2) {
@@ -159,6 +186,8 @@ int main(int argc, char* argv[]) {
                     arcade_stage = 0;
                     picking_p2 = false;
                     scene = Scene::CharSelect;
+                } else if (title_cursor == 3) {
+                    scene = Scene::WorldTour;
                 } else {
                     options_cursor = 0;
                     scene = Scene::Options;
@@ -172,32 +201,67 @@ int main(int argc, char* argv[]) {
 
         // 2. OPTION MODE
         if (scene == Scene::Options) {
-            if (poll.menu_up)   options_cursor = (options_cursor + 3) % 4;
-            if (poll.menu_down) options_cursor = (options_cursor + 1) % 4;
+            if (poll.menu_up)   options_cursor = (options_cursor + 4) % 5;
+            if (poll.menu_down) options_cursor = (options_cursor + 1) % 5;
             if (poll.menu_left || poll.menu_right) {
                 if (options_cursor == 0) {
                     if (poll.menu_left && turbo_stars > 1)  --turbo_stars;
                     if (poll.menu_right && turbo_stars < 4) ++turbo_stars;
                 } else if (options_cursor == 1) {
+                    if (poll.menu_left && input.cpu_difficulty > 1)  --input.cpu_difficulty;
+                    if (poll.menu_right && input.cpu_difficulty < 7) ++input.cpu_difficulty;
+                } else if (options_cursor == 2) {
                     input.scheme = (input.scheme == sf2::platform::ControlScheme::Classic6Button)
                         ? sf2::platform::ControlScheme::Simple4Button
                         : sf2::platform::ControlScheme::Classic6Button;
-                } else if (options_cursor == 2) {
+                } else if (options_cursor == 3) {
                     show_hitboxes = !show_hitboxes;
                 }
             }
-            if (poll.menu_back || (poll.menu_confirm && options_cursor == 3)) {
+            if (poll.menu_back || (poll.menu_confirm && options_cursor == 4)) {
                 scene = Scene::Title;
             }
             accumulator = 0;
             ++ui_frame;
             sf2::render::render_options_screen(
-                video.renderer, options_cursor, turbo_stars, input.scheme, show_hitboxes
+                video.renderer, options_cursor, turbo_stars,
+                input.cpu_difficulty, input.scheme, show_hitboxes
             );
             continue;
         }
 
-        // 3. PLAYER SELECT (Classic 2x6 World Map)
+        // 3. WORLD TOUR 2D HUB
+        if (scene == Scene::WorldTour) {
+            if (poll.menu_back) {
+                scene = Scene::Title;
+                accumulator = 0;
+                continue;
+            }
+            const int spar_master = sf2::world_tour::wt_update(wt, poll);
+            if (spar_master >= 0) {
+                const auto& m = sf2::world_tour::wt_get_master(spar_master);
+                p1_grid = 0;  // Avatar uses Ryu visual body + custom equipped MoveId slots!
+                for (int i = 0; i < 12; ++i) {
+                    if (sf2::core::kSelectGridOrder[i] == m.fighter) {
+                        p2_grid = i;
+                        break;
+                    }
+                }
+                vs_cpu = true;
+                arcade_mode = false;
+                world_tour_spar = true;
+                turbo_mode = false;
+                enter_vs_screen();
+                accumulator = 0;
+                continue;
+            }
+            accumulator = 0;
+            ++ui_frame;
+            sf2::world_tour::wt_render(video.renderer, wt, ui_frame);
+            continue;
+        }
+
+        // 4. PLAYER SELECT (Classic 2x6 World Map)
         if (scene == Scene::CharSelect) {
             int& cur = picking_p2 ? p2_grid : p1_grid;
             if (poll.menu_left)  cur = move_grid_cursor(cur, -1, 0);
@@ -212,10 +276,10 @@ int main(int argc, char* argv[]) {
             if (poll.menu_confirm) {
                 if (!picking_p2) {
                     if (arcade_mode) {
-                        // Arcade: automatically pick first opponent != P1
                         p2_grid = (p1_grid + 1) % 12;
                         arcade_stage = 1;
-                        enter_vs_screen();
+                        travel_from = sf2::core::kSelectGridOrder[p1_grid];
+                        enter_map_travel();
                         accumulator = 0;
                         continue;
                     }
@@ -237,7 +301,25 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        // 4. CLASSIC VS SCREEN
+        // 5. WORLD MAP PLANE FLIGHT (Arcade between stages)
+        if (scene == Scene::MapTravel) {
+            if (map_timer > 0) --map_timer;
+            if (map_timer == 0 || poll.menu_confirm) {
+                enter_vs_screen();
+                accumulator = 0;
+                continue;
+            }
+            accumulator = 0;
+            ++ui_frame;
+            const int pct = static_cast<int>(((95u - map_timer) * 100u) / 95u);
+            sf2::render::render_map_travel_screen(
+                video.renderer, ui_frame, travel_from,
+                sf2::core::kSelectGridOrder[p2_grid], arcade_stage, pct
+            );
+            continue;
+        }
+
+        // 6. CLASSIC VS SCREEN
         if (scene == Scene::VsScreen) {
             if (vs_timer > 0) --vs_timer;
             if (vs_timer == 0 || poll.menu_confirm) {
@@ -257,7 +339,50 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        // 5. CONTINUE? SCREEN (Arcade loss)
+        // 7. POST-FIGHT WIN QUOTE SCREEN
+        if (scene == Scene::WinQuote) {
+            if (poll.menu_confirm) {
+                if (world_tour_spar) {
+                    if (state.rounds_won[0] >= 2) ++wt.victories;
+                    world_tour_spar = false;
+                    scene = Scene::WorldTour;
+                } else if (arcade_mode) {
+                    if (state.rounds_won[0] >= 2) {
+                        arcade_total_score = state.score[0];
+                        if (arcade_stage >= 12) {
+                            scene = Scene::Ending;
+                        } else {
+                            travel_from = sf2::core::kSelectGridOrder[p2_grid];
+                            ++arcade_stage;
+                            p2_grid = (p2_grid + 1) % 12;
+                            if (p2_grid == p1_grid) p2_grid = (p2_grid + 1) % 12;
+                            enter_map_travel();
+                        }
+                    } else {
+                        continue_timer = 9u * 60u + 59u;
+                        scene = Scene::Continue;
+                    }
+                } else {
+                    picking_p2 = false;
+                    scene = Scene::CharSelect;
+                }
+                accumulator = 0;
+                continue;
+            }
+            accumulator = 0;
+            ++ui_frame;
+            const bool p1_won = (state.rounds_won[0] >= 2);
+            const auto win_id = sf2::core::kSelectGridOrder[p1_won ? p1_grid : p2_grid];
+            const auto lose_id = sf2::core::kSelectGridOrder[p1_won ? p2_grid : p1_grid];
+            sf2::render::render_win_quote_screen(
+                video.renderer, win_id, lose_id,
+                state.score[p1_won ? 0 : 1], state.perfect_round,
+                assets.fighters[p1_won ? 0 : 1]
+            );
+            continue;
+        }
+
+        // 8. CONTINUE? SCREEN
         if (scene == Scene::Continue) {
             if (continue_timer > 0) --continue_timer;
             if (poll.menu_confirm) {
@@ -272,44 +397,49 @@ int main(int argc, char* argv[]) {
             }
             accumulator = 0;
             ++ui_frame;
-            const int sec = static_cast<int>(continue_timer / 60u);
             sf2::render::render_continue_screen(
-                video.renderer, ui_frame, sec, sf2::core::kSelectGridOrder[p1_grid]
+                video.renderer, ui_frame, static_cast<int>(continue_timer / 60u),
+                sf2::core::kSelectGridOrder[p1_grid]
             );
             continue;
         }
 
-        // 6. ACTIVE MATCH
+        // 9. ARCADE ENDING & CREDITS
+        if (scene == Scene::Ending) {
+            if (poll.menu_confirm || poll.request_reset) {
+                scene = Scene::Title;
+                accumulator = 0;
+                continue;
+            }
+            accumulator = 0;
+            ++ui_frame;
+            sf2::render::render_ending_screen(
+                video.renderer, ui_frame,
+                sf2::core::kSelectGridOrder[p1_grid],
+                arcade_total_score,
+                assets.fighters[0]
+            );
+            continue;
+        }
+
+        // 10. ACTIVE MATCH
         if (poll.toggle_hitboxes) {
             show_hitboxes = !show_hitboxes;
         }
 
         if (state.round_phase == sf2::core::RoundPhase::MatchOver) {
-            if (poll.request_reset) {
-                picking_p2 = false;
-                scene = Scene::CharSelect;
-                accumulator = 0;
-                continue;
-            }
-            if (poll.menu_confirm) {
-                if (arcade_mode) {
-                    if (state.rounds_won[0] >= 2) {
-                        // Advance to next opponent in 12-fighter World Warrior ladder!
-                        ++arcade_stage;
-                        p2_grid = (p2_grid + 1) % 12;
-                        if (p2_grid == p1_grid) p2_grid = (p2_grid + 1) % 12;
-                        enter_vs_screen();
-                    } else {
-                        continue_timer = 9u * 60u + 59u;
-                        scene = Scene::Continue;
-                    }
-                } else {
-                    start_match();
-                }
+            if (poll.menu_confirm || poll.request_reset) {
+                scene = Scene::WinQuote;
                 accumulator = 0;
                 continue;
             }
         } else if (poll.request_reset) {
+            if (world_tour_spar) {
+                world_tour_spar = false;
+                scene = Scene::WorldTour;
+                accumulator = 0;
+                continue;
+            }
             start_match();
         }
 

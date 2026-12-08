@@ -14,15 +14,15 @@ struct FighterProfile {
     const char* name = "RYU";
     const char* country = "JAPAN";
     const char* sheet_path = "assets/fighters/ryu.png";
+    const char* stage_path = "assets/stages/ryu.png";
+    const char* win_quote = "YOU MUST DEFEAT SHENG LONG TO STAND A CHANCE!";
 
-    // World map pin coordinates on 480x272 Player Select screen
-    int16_t map_x = 390;
-    int16_t map_y = 74;
+    int16_t map_x = 396;
+    int16_t map_y = 68;
 
-    // Emblem accent color (RGB)
-    uint8_t color_r = 230;
-    uint8_t color_g = 234;
-    uint8_t color_b = 244;
+    uint8_t color_r = 232;
+    uint8_t color_g = 236;
+    uint8_t color_b = 245;
 
     Fixed walk_forward_speed = fixed_from_fraction(5, 2);
     Fixed walk_back_speed    = fixed_from_fraction(9, 5);
@@ -33,108 +33,108 @@ struct FighterProfile {
 };
 
 inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterId::Count)] = {
-    // 0: Ryu
     FighterProfile{
-        CharacterId::Ryu, "RYU", "JAPAN", "assets/fighters/ryu.png",
+        CharacterId::Ryu, "RYU", "JAPAN", "assets/fighters/ryu.png", "assets/stages/ryu.png",
+        "YOU MUST DEFEAT SHENG LONG TO STAND A CHANCE!",
         396, 68, 232, 236, 245,
         fixed_from_fraction(5, 2), fixed_from_fraction(9, 5), to_fixed(-11), 1000,
         { MoveId::Shoryuken, MoveId::Hadouken, MoveId::Tatsumaki, MoveId::Throw,
           MoveId::CrouchKick, MoveId::CrouchPunch, MoveId::StandKick, MoveId::StandPunch,
           MoveId::JumpKick, MoveId::JumpPunch }
     },
-    // 1: E. Honda
     FighterProfile{
-        CharacterId::Honda, "E.HONDA", "JAPAN", "assets/fighters/honda.png",
+        CharacterId::Honda, "E.HONDA", "JAPAN", "assets/fighters/honda.png", "assets/stages/honda.png",
+        "CAN ANYONE STOP MY HUNDRED HAND SLAP?",
         406, 78, 72, 138, 215,
         fixed_from_fraction(11, 5), fixed_from_fraction(8, 5), to_fixed(-10), 1120,
         { MoveId::SumoHeadbutt, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 2: Blanka
     FighterProfile{
-        CharacterId::Blanka, "BLANKA", "BRAZIL", "assets/fighters/blanka.png",
+        CharacterId::Blanka, "BLANKA", "BRAZIL", "assets/fighters/blanka.png", "assets/stages/blanka.png",
+        "SEEING YOU IN ACTION IS A JOKE!",
         178, 114, 72, 198, 68,
         fixed_from_fraction(13, 5), fixed_from_fraction(2, 1), fixed_from_fraction(-57, 5), 1020,
         { MoveId::RollingAttack, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 3: Guile
     FighterProfile{
-        CharacterId::Guile, "GUILE", "U.S.A.", "assets/fighters/guile.png",
+        CharacterId::Guile, "GUILE", "U.S.A.", "assets/fighters/guile.png", "assets/stages/guile.png",
+        "GO HOME AND BE A FAMILY MAN!",
         118, 66, 76, 148, 72,
         fixed_from_fraction(12, 5), fixed_from_fraction(19, 10), to_fixed(-11), 1050,
         { MoveId::FlashKick, MoveId::SonicBoom, MoveId::Throw, MoveId::CrouchKick,
           MoveId::CrouchPunch, MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick,
           MoveId::JumpPunch, MoveId::None }
     },
-    // 4: Ken
     FighterProfile{
-        CharacterId::Ken, "KEN", "U.S.A.", "assets/fighters/ken.png",
+        CharacterId::Ken, "KEN", "U.S.A.", "assets/fighters/ken.png", "assets/stages/ken.png",
+        "ATTACK ME IF YOU DARE! I WILL CRUSH YOU!",
         142, 74, 218, 52, 56,
         fixed_from_fraction(27, 10), fixed_from_fraction(19, 10), to_fixed(-11), 1000,
         { MoveId::Shoryuken, MoveId::Hadouken, MoveId::Tatsumaki, MoveId::Throw,
           MoveId::CrouchKick, MoveId::CrouchPunch, MoveId::StandKick, MoveId::StandPunch,
           MoveId::JumpKick, MoveId::JumpPunch }
     },
-    // 5: Chun-Li
     FighterProfile{
-        CharacterId::ChunLi, "CHUN-LI", "CHINA", "assets/fighters/chunli.png",
+        CharacterId::ChunLi, "CHUN-LI", "CHINA", "assets/fighters/chunli.png", "assets/stages/chunli.png",
+        "I AM THE STRONGEST WOMAN IN THE WORLD!",
         352, 76, 56, 128, 228,
         fixed_from_fraction(31, 10), fixed_from_fraction(23, 10), fixed_from_fraction(-59, 5), 950,
         { MoveId::LightningLegs, MoveId::Kikoken, MoveId::Throw, MoveId::CrouchKick,
           MoveId::CrouchPunch, MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick,
           MoveId::JumpPunch, MoveId::None }
     },
-    // 6: Zangief
     FighterProfile{
-        CharacterId::Zangief, "ZANGIEF", "U.S.S.R.", "assets/fighters/zangief.png",
+        CharacterId::Zangief, "ZANGIEF", "U.S.S.R.", "assets/fighters/zangief.png", "assets/stages/zangief.png",
+        "NEXT TIME WE MEET I AM GONNA BREAK YOUR ARMS!",
         312, 46, 205, 48, 42,
         fixed_from_fraction(19, 10), fixed_from_fraction(3, 2), to_fixed(-10), 1200,
         { MoveId::SpinningPiledriver, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 7: Dhalsim
     FighterProfile{
-        CharacterId::Dhalsim, "DHALSIM", "INDIA", "assets/fighters/dhalsim.png",
+        CharacterId::Dhalsim, "DHALSIM", "INDIA", "assets/fighters/dhalsim.png", "assets/stages/dhalsim.png",
+        "NOW YOU HAVE REALIZED THE INNER MYSTERIES OF YOGA!",
         322, 92, 232, 168, 52,
         fixed_from_fraction(9, 5), fixed_from_fraction(8, 5), fixed_from_fraction(-52, 5), 960,
         { MoveId::YogaFire, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 8: Balrog (Boxer)
     FighterProfile{
-        CharacterId::Balrog, "BALROG", "U.S.A.", "assets/fighters/balrog.png",
+        CharacterId::Balrog, "BALROG", "U.S.A.", "assets/fighters/balrog.png", "assets/stages/balrog.png",
+        "HEY! WHAT HAPPENED? I AM NOT THROUGH WITH YOU YET!",
         104, 78, 54, 92, 185,
         fixed_from_fraction(26, 10), fixed_from_fraction(2, 1), to_fixed(-11), 1100,
         { MoveId::DashStraight, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 9: Sagat
     FighterProfile{
-        CharacterId::Sagat, "SAGAT", "THAILAND", "assets/fighters/sagat.png",
+        CharacterId::Sagat, "SAGAT", "THAILAND", "assets/fighters/sagat.png", "assets/stages/sagat.png",
+        "YOU ARE NOT A WARRIOR! YOU ARE A BEGINNER!",
         356, 98, 224, 154, 48,
         fixed_from_fraction(23, 10), fixed_from_fraction(9, 5), to_fixed(-11), 1120,
         { MoveId::Shoryuken, MoveId::TigerShot, MoveId::Throw, MoveId::CrouchKick,
           MoveId::CrouchPunch, MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick,
           MoveId::JumpPunch, MoveId::None }
     },
-    // 10: Vega (Claw)
     FighterProfile{
-        CharacterId::Vega, "VEGA", "SPAIN", "assets/fighters/vega.png",
+        CharacterId::Vega, "VEGA", "SPAIN", "assets/fighters/vega.png", "assets/stages/vega.png",
+        "HANDSOME FIGHTERS NEVER LOSE BATTLES!",
         232, 68, 220, 72, 152,
         fixed_from_fraction(32, 10), fixed_from_fraction(12, 5), fixed_from_fraction(-60, 5), 960,
         { MoveId::FlyingBarcelona, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
           MoveId::StandKick, MoveId::StandPunch, MoveId::JumpKick, MoveId::JumpPunch,
           MoveId::None, MoveId::None }
     },
-    // 11: M. Bison (Dictator)
     FighterProfile{
-        CharacterId::Bison, "M.BISON", "THAILAND", "assets/fighters/bison.png",
+        CharacterId::Bison, "M.BISON", "THAILAND", "assets/fighters/bison.png", "assets/stages/bison.png",
+        "GET LOST! YOU CANNOT COMPARE WITH MY POWERS!",
         366, 104, 188, 32, 46,
         fixed_from_fraction(29, 10), fixed_from_fraction(11, 5), fixed_from_fraction(-56, 5), 1140,
         { MoveId::PsychoCrusher, MoveId::Throw, MoveId::CrouchKick, MoveId::CrouchPunch,
@@ -143,9 +143,6 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
     },
 };
 
-// Classic SF2 Turbo 2x6 Character Select Grid Order:
-// Row 0: RYU, E.HONDA, BLANKA, GUILE, BALROG, VEGA
-// Row 1: KEN, CHUN-LI, ZANGIEF, DHALSIM, SAGAT, M.BISON
 inline constexpr CharacterId kSelectGridOrder[12] = {
     CharacterId::Ryu,    CharacterId::Honda,   CharacterId::Blanka,
     CharacterId::Guile,  CharacterId::Balrog,  CharacterId::Vega,

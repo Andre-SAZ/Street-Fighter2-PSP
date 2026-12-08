@@ -25,6 +25,7 @@ struct InputState {
     SDL_Joystick* joystick = nullptr;
     ControlScheme scheme = ControlScheme::Classic6Button;
     DummyMode dummy_mode = DummyMode::Cpu;
+    uint8_t cpu_difficulty = 3;
 
     bool prev_select = false;
     bool prev_start = false;

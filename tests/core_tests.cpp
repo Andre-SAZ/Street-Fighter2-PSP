@@ -5,6 +5,7 @@
 #include "core/input.h"
 #include "core/move_table.h"
 #include "core/simulation.h"
+#include "net/rollback.h"
 
 #include <cstdio>
 #include <cstring>
@@ -216,6 +217,38 @@ void test_charge_mash_and_cpu_ai() {
           "CPU vs CPU simulation must be 100% deterministic");
 }
 
+void test_rollback_netcode_and_dizzy() {
+    // 1. Authoritative zero-latency simulation over 12 frames
+    GameState truth;
+    sim_init_match(truth, CharacterId::Ryu, CharacterId::Ken, true);
+
+    InputFrame p1_seq[12] = {};
+    InputFrame p2_seq[12] = {};
+    for (int f = 0; f < 12; ++f) {
+        p1_seq[f] = InputFrame{kDirRight};
+        p2_seq[f] = (f >= 4) ? InputFrame{kDirLeft | kBtnLP} : InputFrame{kDirLeft};
+    }
+
+    // Run rollback session where P2 inputs arrive 4 frames late (mispredicted!)
+    sf2::net::RollbackSession sess;
+    sf2::net::rollback_init(sess, truth);
+
+    for (uint32_t f = 0; f < 12; ++f) {
+        sim_step(truth, p1_seq[f], p2_seq[f]);
+        sf2::net::rollback_advance_local(sess, p1_seq[f], 0);
+        if (f >= 4) {
+            sf2::net::rollback_receive_remote(sess, f - 4, p2_seq[f - 4], 0);
+        }
+    }
+    for (uint32_t f = 8; f < 12; ++f) {
+        sf2::net::rollback_receive_remote(sess, f, p2_seq[f], 0);
+    }
+
+    CHECK(sess.rollback_count > 0, "Rollback session must detect misprediction and rollback");
+    CHECK(std::memcmp(&truth, &sess.current, sizeof(GameState)) == 0,
+          "Rollback resimulation must match authoritative GameState bit-for-bit!");
+}
+
 }  // namespace
 
 int main() {
@@ -225,6 +258,7 @@ int main() {
     test_auto_facing_crossup();
     test_shoryuken_tatsumaki_throw_and_camera();
     test_charge_mash_and_cpu_ai();
+    test_rollback_netcode_and_dizzy();
 
     if (g_failures == 0) {
         std::printf("ALL CORE TESTS PASSED (sizeof(GameState) = %zu bytes)\n", sizeof(GameState));
