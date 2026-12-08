@@ -23,20 +23,21 @@ PAL_RYU_SKIN = 0x0FC160
 PAL_RYU_GI   = 0x0FF520
 PAL_KEN_BASE = 0x0FC2E0
 
-# All 12 fighters' DMA (Bank 0x04) & OAM (Bank 0x0E..0x0F) tables + portrait/base palette offsets
+# All 12 fighters' verified DMA (Bank 0x04) & OAM (Bank 0x0E..0x0F) tables + Classic P1 palettes
+# Note: Capcom's internal ROM order for the 4 bosses uses Japanese names (8=Bison, 9=Sagat, 10=Balrog, 11=Vega).
 FIGHTERS = {
     "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC160},
-    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC1A0},
-    "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC200},
-    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC260},
+    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC1C0},
+    "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC220},
+    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC280},
     "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC2E0},
-    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC320},
-    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC380},
-    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC3E0},
-    "balrog":  {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC440},
-    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FC4A0},
-    "vega":    {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FC500},
-    "bison":   {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FC560},
+    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC340},
+    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC3A0},
+    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC400},
+    "bison":   {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC440},
+    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FC4C0},
+    "balrog":  {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FC500},
+    "vega":    {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FC580},
 }
 
 # 16-frame Shoto mapping (4x4 grid of 128x128 = 512x512):

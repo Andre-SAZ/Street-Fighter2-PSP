@@ -41,6 +41,20 @@ uint64_t get_sim_hz(bool turbo_mode, int turbo_stars) {
     return static_cast<uint64_t>(60 + turbo_stars * 6);
 }
 
+// Builds authentic 12-stage SF2 Turbo Arcade ladder ending with the 4 Bosses:
+// 8 World Warriors (excluding player) -> Balrog -> Vega -> Sagat -> M. Bison!
+void build_arcade_ladder(int p1_grid_idx, int out_ladder[12], int& out_len) {
+    constexpr int kWorldWarriors[8] = {0, 1, 2, 3, 6, 7, 8, 9};  // Ryu, Honda, Blanka, Guile, Ken, ChunLi, Zangief, Dhalsim
+    constexpr int kFourBosses[4] = {4, 5, 10, 11};               // Balrog, Vega, Sagat, M. Bison
+    out_len = 0;
+    for (int g : kWorldWarriors) {
+        if (g != p1_grid_idx) out_ladder[out_len++] = g;
+    }
+    for (int g : kFourBosses) {
+        if (g != p1_grid_idx) out_ladder[out_len++] = g;
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -76,6 +90,8 @@ int main(int argc, char* argv[]) {
     bool arcade_mode = true;
     bool world_tour_spar = false;
     int arcade_stage = 1;
+    int arcade_ladder[12] = {};
+    int arcade_ladder_len = 11;
     uint32_t arcade_total_score = 0;
 
     int p1_grid = 0;
@@ -163,13 +179,14 @@ int main(int argc, char* argv[]) {
 
         // 1. TITLE SCREEN
         if (scene == Scene::Title) {
-            if (poll.menu_up)   title_cursor = (title_cursor + 4) % 5;
-            if (poll.menu_down) title_cursor = (title_cursor + 1) % 5;
+            if (poll.menu_up)   { title_cursor = (title_cursor + 4) % 5; sf2::platform::audio_play_menu_blip(audio); }
+            if (poll.menu_down) { title_cursor = (title_cursor + 1) % 5; sf2::platform::audio_play_menu_blip(audio); }
             if (title_cursor == 1) {
-                if (poll.menu_left && turbo_stars > 1)  --turbo_stars;
-                if (poll.menu_right && turbo_stars < 4) ++turbo_stars;
+                if (poll.menu_left && turbo_stars > 1)  { --turbo_stars; sf2::platform::audio_play_menu_blip(audio); }
+                if (poll.menu_right && turbo_stars < 4) { ++turbo_stars; sf2::platform::audio_play_menu_blip(audio); }
             }
             if (poll.menu_confirm) {
+                sf2::platform::audio_play_menu_confirm(audio);
                 world_tour_spar = false;
                 if (title_cursor == 0 || title_cursor == 1) {
                     turbo_mode = (title_cursor == 1);
@@ -264,20 +281,23 @@ int main(int argc, char* argv[]) {
         // 4. PLAYER SELECT (Classic 2x6 World Map)
         if (scene == Scene::CharSelect) {
             int& cur = picking_p2 ? p2_grid : p1_grid;
-            if (poll.menu_left)  cur = move_grid_cursor(cur, -1, 0);
-            if (poll.menu_right) cur = move_grid_cursor(cur,  1, 0);
-            if (poll.menu_up)    cur = move_grid_cursor(cur,  0, -1);
-            if (poll.menu_down)  cur = move_grid_cursor(cur,  0,  1);
+            if (poll.menu_left)  { cur = move_grid_cursor(cur, -1, 0); sf2::platform::audio_play_menu_blip(audio); }
+            if (poll.menu_right) { cur = move_grid_cursor(cur,  1, 0); sf2::platform::audio_play_menu_blip(audio); }
+            if (poll.menu_up)    { cur = move_grid_cursor(cur,  0, -1); sf2::platform::audio_play_menu_blip(audio); }
+            if (poll.menu_down)  { cur = move_grid_cursor(cur,  0,  1); sf2::platform::audio_play_menu_blip(audio); }
 
             if (poll.menu_back) {
+                sf2::platform::audio_play_menu_blip(audio);
                 if (picking_p2) picking_p2 = false;
                 else            scene = Scene::Title;
             }
             if (poll.menu_confirm) {
+                sf2::platform::audio_play_menu_confirm(audio);
                 if (!picking_p2) {
                     if (arcade_mode) {
-                        p2_grid = (p1_grid + 1) % 12;
+                        build_arcade_ladder(p1_grid, arcade_ladder, arcade_ladder_len);
                         arcade_stage = 1;
+                        p2_grid = arcade_ladder[0];
                         travel_from = sf2::core::kSelectGridOrder[p1_grid];
                         enter_map_travel();
                         accumulator = 0;
@@ -349,13 +369,12 @@ int main(int argc, char* argv[]) {
                 } else if (arcade_mode) {
                     if (state.rounds_won[0] >= 2) {
                         arcade_total_score = state.score[0];
-                        if (arcade_stage >= 12) {
+                        if (arcade_stage >= arcade_ladder_len) {
                             scene = Scene::Ending;
                         } else {
                             travel_from = sf2::core::kSelectGridOrder[p2_grid];
                             ++arcade_stage;
-                            p2_grid = (p2_grid + 1) % 12;
-                            if (p2_grid == p1_grid) p2_grid = (p2_grid + 1) % 12;
+                            p2_grid = arcade_ladder[arcade_stage - 1];
                             enter_map_travel();
                         }
                     } else {

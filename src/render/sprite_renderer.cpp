@@ -370,6 +370,24 @@ void render_match_frame(
         }
         const SDL_Rect box = to_screen_rect(sf2::core::sim_get_projectile_box(p), cam_x);
         if (assets.hadouken) {
+            // Distinct authentic color tint per signature projectile!
+            switch (p.move_id) {
+                case sf2::core::MoveId::SonicBoom:
+                    SDL_SetTextureColorMod(assets.hadouken, 255, 232, 65);   // Golden crescent
+                    break;
+                case sf2::core::MoveId::YogaFire:
+                    SDL_SetTextureColorMod(assets.hadouken, 255, 115, 42);   // Flaming orange-red
+                    break;
+                case sf2::core::MoveId::TigerShot:
+                    SDL_SetTextureColorMod(assets.hadouken, 255, 175, 55);   // Fiery gold
+                    break;
+                case sf2::core::MoveId::Kikoken:
+                    SDL_SetTextureColorMod(assets.hadouken, 145, 245, 255);  // Bright cyan orb
+                    break;
+                default:
+                    SDL_SetTextureColorMod(assets.hadouken, 255, 255, 255);  // Classic blue Hadouken
+                    break;
+            }
             const int fidx = static_cast<int>((state.frame / 4) % 2);
             SDL_Rect src{fidx * 32, 0, 32, 32};
             SDL_Rect dst{box.x - 4, box.y - 7, 32, 32};
@@ -386,6 +404,30 @@ void render_match_frame(
         if (show_hitboxes) {
             SDL_SetRenderDrawColor(renderer, 255, 75, 75, 255);
             SDL_RenderDrawRect(renderer, &box);
+        }
+    }
+
+    // 3b. Authentic SF2 Hit Spark (orange/yellow/white burst) & Block Spark (cyan/white ring)
+    if (state.spark_timer > 0 && state.spark_type != 0) {
+        const int sx = sf2::core::to_px(state.spark_x) - cam_x;
+        const int sy = sf2::core::to_px(state.spark_y);
+        const int rad = 6 + static_cast<int>(10 - state.spark_timer) * 2;
+        if (state.spark_type == 1) {
+            SDL_SetRenderDrawColor(renderer, 255, 115, 28, 220);
+            SDL_Rect outer{sx - rad, sy - rad / 2, rad * 2, rad};
+            SDL_Rect outer2{sx - rad / 2, sy - rad, rad, rad * 2};
+            SDL_RenderFillRect(renderer, &outer);
+            SDL_RenderFillRect(renderer, &outer2);
+            SDL_SetRenderDrawColor(renderer, 255, 242, 130, 245);
+            SDL_Rect core{sx - rad / 2, sy - rad / 2, rad, rad};
+            SDL_RenderFillRect(renderer, &core);
+        } else {
+            SDL_SetRenderDrawColor(renderer, 65, 225, 255, 210);
+            SDL_Rect ring{sx - rad, sy - rad, rad * 2, rad * 2};
+            SDL_RenderDrawRect(renderer, &ring);
+            SDL_Rect inner{sx - rad / 2, sy - rad / 2, rad, rad};
+            SDL_SetRenderDrawColor(renderer, 220, 250, 255, 235);
+            SDL_RenderFillRect(renderer, &inner);
         }
     }
 

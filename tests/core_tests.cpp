@@ -247,6 +247,25 @@ void test_rollback_netcode_and_dizzy() {
     CHECK(sess.rollback_count > 0, "Rollback session must detect misprediction and rollback");
     CHECK(std::memcmp(&truth, &sess.current, sizeof(GameState)) == 0,
           "Rollback resimulation must match authoritative GameState bit-for-bit!");
+
+    // 2. Verify 6-button Light vs Heavy damage scaling & Hit Spark spawn
+    GameState s_lp, s_hp;
+    sim_init(s_lp);
+    sim_init(s_hp);
+    s_lp.fighters[0].x = to_fixed(350);
+    s_lp.fighters[1].x = to_fixed(390);
+    s_hp.fighters[0].x = to_fixed(350);
+    s_hp.fighters[1].x = to_fixed(390);
+    sim_step(s_lp, InputFrame{kBtnLP}, InputFrame{});
+    sim_step(s_hp, InputFrame{kBtnHP}, InputFrame{});
+    for (int i = 0; i < 8; ++i) {
+        sim_step(s_lp, InputFrame{}, InputFrame{});
+        sim_step(s_hp, InputFrame{}, InputFrame{});
+    }
+    CHECK(s_hp.fighters[1].health < s_lp.fighters[1].health,
+          "Heavy Punch (HP) must deal more damage than Light Punch (LP)");
+    CHECK(s_hp.spark_type == 1 && s_hp.spark_timer > 0,
+          "Melee hit must spawn a Hit Spark (spark_type == 1)");
 }
 
 }  // namespace

@@ -46,6 +46,18 @@ void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
     }
 }
 
+void audio_play_menu_blip(const AudioContext& ctx) {
+    if (ctx.initialized && ctx.sfx_block) {
+        Mix_PlayChannel(-1, ctx.sfx_block, 0);
+    }
+}
+
+void audio_play_menu_confirm(const AudioContext& ctx) {
+    if (ctx.initialized && ctx.sfx_hit) {
+        Mix_PlayChannel(-1, ctx.sfx_hit, 0);
+    }
+}
+
 void audio_shutdown(AudioContext& ctx) {
     auto free_chunk = [](Mix_Chunk*& c) {
         if (c) {

@@ -70,6 +70,7 @@ struct FighterState {
     uint16_t action_frame = 0;
 
     MoveId current_move = MoveId::None;
+    uint8_t move_strength = 1;  // 0 = Light, 1 = Medium, 2 = Heavy
     bool move_hit_connected = false;
     bool crouching = false;
     uint8_t stun_frames = 0;
@@ -97,6 +98,7 @@ struct FighterState {
 struct ProjectileState {
     bool active = false;
     uint8_t owner = 0;  // 0 = P1, 1 = P2
+    MoveId move_id = MoveId::Hadouken;
 
     Fixed x = 0;
     Fixed y = 0;
@@ -134,6 +136,12 @@ struct GameState {
 
     uint32_t score[2] = {0, 0};
     uint8_t combo_count[2] = {0, 0};
+
+    // Impact Hit/Block spark visual state (pure POD, memcpy-safe)
+    Fixed spark_x = 0;
+    Fixed spark_y = 0;
+    uint8_t spark_type = 0;   // 0 = none, 1 = hit spark, 2 = block spark
+    uint8_t spark_timer = 0;
 
     Fixed camera_x = 0;      // Left edge of 480px viewport in world coordinates
 

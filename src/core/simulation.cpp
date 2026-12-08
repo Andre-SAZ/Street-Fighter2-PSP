@@ -156,6 +156,7 @@ void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, co
             p = ProjectileState{};
             p.active = true;
             p.owner = owner;
+            p.move_id = move.id;
             const Rect box = make_box_relative(
                 f.x, f.y, f.facing,
                 move.projectile_box.off_x,
@@ -196,6 +197,16 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
     f.current_move = id;
     f.move_hit_connected = false;
     f.crouching = def.requires_crouch;
+
+    // Detect 6-button strength (0=Light, 1=Medium, 2=Heavy)
+    const InputFrame cur = f.input_buffer.get(0);
+    if (cur.has(kBtnHP | kBtnHK)) {
+        f.move_strength = 2;
+    } else if (cur.has(kBtnLP | kBtnLK)) {
+        f.move_strength = 0;
+    } else {
+        f.move_strength = 1;
+    }
 
     if (def.motion == MotionType::ChargeBackForward) {
         f.back_charge = 0;
@@ -406,7 +417,9 @@ void update_fighter(GameState& state, uint8_t idx) {
 
         if (move.cancellable_into_special && f.move_hit_connected && is_grounded(f) &&
             state.round_phase == RoundPhase::Fight) {
-            const MoveId cancel_move = check_triggered_move(state, idx, true, false);
+            // Light normals can also chain-cancel into another normal; all cancellables cancel into specials!
+            const bool allow_chain = (f.move_strength == 0) && (move.motion == MotionType::None);
+            const MoveId cancel_move = check_triggered_move(state, idx, !allow_chain, false);
             if (cancel_move != MoveId::None) {
                 start_move(state, f, cancel_move);
                 return;
@@ -533,11 +546,19 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    // Walk forward / Walk back / Idle
+    // Walk forward / Walk back / Proximity Guard / Idle
     f.crouching = false;
+    const bool prox_guard =
+        (dir == 4) &&
+        (opp.action == FighterAction::Attack) &&
+        (abs_fixed(opp.x - f.x) < to_fixed(120));
+
     if (dir == 6) {
         f.action = FighterAction::WalkForward;
         f.vx = prof.walk_forward_speed * f.facing;
+    } else if (prox_guard) {
+        f.action = FighterAction::Idle;
+        f.vx = 0;
     } else if (dir == 4) {
         f.action = FighterAction::WalkBack;
         f.vx = -prof.walk_back_speed * f.facing;
@@ -634,7 +655,23 @@ void apply_impact(
     FighterState& def = state.fighters[defender_idx];
 
     const bool blocked = can_block_hit(def, height, unblockable);
-    const int8_t push_dir = (def.x >= atk.x) ? 1 : -1;
+    int8_t push_dir = (def.x >= atk.x) ? 1 : -1;
+
+    // Back-Throw side swap: holding Back during a Close Throw tosses defender behind attacker!
+    if (unblockable && !is_projectile) {
+        const uint8_t atk_dir = to_numpad_dir(atk.input_buffer.get(0), atk.facing);
+        if (atk_dir == 4) {
+            def.x = clamp_stage_x(atk.x - to_fixed(42) * atk.facing);
+            push_dir = static_cast<int8_t>(-atk.facing);
+        }
+    }
+
+    // Spawn Hit / Block visual spark at midpoint between fighters
+    state.spark_x = (atk.x + def.x) / 2;
+    state.spark_y = def.y - to_fixed(def.crouching ? 34 : 52);
+    state.spark_type = blocked ? 2 : 1;
+    state.spark_timer = 10;
+
     const Fixed push_vel = (blocked ? block_pushback : hit_pushback) / 4;
 
     if (blocked) {
@@ -745,9 +782,20 @@ void resolve_combat_hits(GameState& state) {
         FighterState& atk = state.fighters[atk_idx];
         const MoveDef& move = get_move_def(atk.current_move);
         atk.move_hit_connected = true;
+
+        // 6-button Light/Medium/Heavy damage scaling for normals
+        uint16_t scaled_dmg = move.damage;
+        if (move.motion == MotionType::None) {
+            if (atk.move_strength == 0) {
+                scaled_dmg = static_cast<uint16_t>((move.damage * 3u) / 4u);
+            } else if (atk.move_strength == 2) {
+                scaled_dmg = static_cast<uint16_t>((move.damage * 5u) / 4u);
+            }
+        }
+
         apply_impact(
             state, atk_idx, static_cast<uint8_t>(1 - atk_idx),
-            move.damage, move.chip_damage, move.hitstun, move.blockstun, move.hitstop,
+            scaled_dmg, move.chip_damage, move.hitstun, move.blockstun, move.hitstop,
             move.hit_pushback, move.block_pushback, move.hit_height,
             false, move.causes_knockdown, move.unblockable
         );
@@ -845,6 +893,10 @@ void sim_init(GameState& state) {
 void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
     ++state.frame;
     state.audio_events = 0;
+    if (state.spark_timer > 0) {
+        --state.spark_timer;
+        if (state.spark_timer == 0) state.spark_type = 0;
+    }
 
     state.fighters[0].input_buffer.push(p1_input);
     state.fighters[1].input_buffer.push(p2_input);
