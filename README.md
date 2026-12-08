@@ -27,15 +27,27 @@ O projeto foi desenhado desde o primeiro commit para suportar não apenas o comb
 
 ```text
 Street-Fighter2-PSP/
-├── CMakeLists.txt                  # Build reproduzível com psp-cmake -> EBOOT.PBP
+├── CMakeLists.txt                  # Build psp-cmake -> EBOOT.PBP, alvo deploy USB e testes no host
 ├── assets/                         # Sprites, áudio e fontes (snake_case, fases futuras)
+├── scripts/
+│   └── deploy_usb.sh               # Deploy automático para PSP/GAME/sf2_turbo/ com sync
+├── tests/
+│   └── core_tests.cpp              # Testes determinísticos (rollback memcpy, Hadouken, bloqueio, auto-facing)
 └── src/
     ├── main.cpp                    # Loop principal (fixed timestep 60 Hz)
     ├── core/                       # Simulação determinística pura em C++ (sem SDL2/PSP)
+    │   ├── fixed.h                 # Ponto fixo 24.8 (1 px = 256 subpixels) e AABB
+    │   ├── input.h                 # InputFrame, notação numpad e InputBuffer (10 frames + QCF)
+    │   ├── move_data.h             # Structs data-driven de golpes (MoveDef)
+    │   ├── move_table.h            # Tabela de golpes (StandPunch, CrouchKick, Hadouken)
+    │   ├── game_state.h            # GameState plano de 280 bytes (memcpy-safe)
+    │   ├── simulation.h
+    │   └── simulation.cpp          # Física, pushbox, auto-facing, bloqueio, hit/blockstun, projéteis
     ├── platform/                   # Camada PSP / SDL2 (vídeo 480x272 e input)
-    │   ├── video_sdl.h
-    │   └── video_sdl.cpp
+    │   ├── input_psp.h / .cpp      # Controle PSP (6 botões / 4 botões) + modo dummy/P2
+    │   └── video_sdl.h / .cpp      # Janela e renderer SDL2 em 480x272 VSync
     └── render/                     # Renderizador desacoplado (lê const GameState&)
+        └── debug_renderer.h / .cpp # Renderizador "Footsies" (caixinhas, HUD, timer e Hadouken)
 ```
 
 > Todos os caminhos de pastas e arquivos seguem `snake_case` minúsculo para compatibilidade com o sistema de arquivos *case-sensitive* do Memory Stick no PSP real.
@@ -62,7 +74,36 @@ O binário final será gerado em:
 build_psp/EBOOT.PBP
 ```
 
-Basta abrir `build_psp/EBOOT.PBP` no **PPSSPP** ou copiar para `ms0:/PSP/GAME/SF2_TURBO_PSP/EBOOT.PBP` no console.
+Basta abrir `build_psp/EBOOT.PBP` no **PPSSPP** ou fazer deploy automático no PSP conectado via USB:
+
+```bash
+# Detecta automaticamente PSP/GAME em /run/media, /media ou /mnt
+cmake --build build_psp --target deploy
+
+# Ou informando o ponto de montagem manualmente:
+PSP_MOUNT=/caminho/do/psp cmake --build build_psp --target deploy
+```
+
+### Testes Determinísticos no Host (Linux)
+
+```bash
+cmake -B build_host -S .
+cmake --build build_host -j
+./build_host/sf2_core_tests
+```
+
+---
+
+## Controles (PSP / PPSSPP)
+
+| Botão PSP | Ação |
+| :--- | :--- |
+| **D-Pad / Analógico** | Andar, agachar, pular, bloquear (segurar para trás) e `↓ ↘ → + Soco` (**Hadouken**) |
+| **Quadrado / Triângulo / R** | Soco (LP / MP / HP) — *StandPunch* / *Hadouken* (cancelável) |
+| **X / Bola / L** | Chute (LK / MK / HK) — agachado dispara *CrouchKick* (*Low*) |
+| **SELECT** | Alterna modo do P2: **Dummy parado** → **Auto-Block** → **Controlar P2** |
+| **START** | Reinicia o round |
+| **START + SELECT** | Sai do jogo |
 
 ---
 
@@ -70,8 +111,8 @@ Basta abrir `build_psp/EBOOT.PBP` no **PPSSPP** ou copiar para `ms0:/PSP/GAME/SF
 
 ### Fase 1 — MVP Núcleo de Combate (1v1 a 60 FPS)
 - [x] **Passo 1:** Setup do projeto, `CMakeLists.txt` com `psp-cmake` e Hello World SDL2 em `480x272` gerando `EBOOT.PBP`
-- [ ] **Passo 2:** Núcleo determinístico (`fixed.h`, `GameState` serializável, `InputBuffer` de 10 frames e tabela *data-driven* de golpes)
-- [ ] **Passo 3:** Protótipo "Footsies" em caixinhas (`pushbox` amarela, `hurtbox` azul, `hitbox` vermelha) — andar, agachar, pular, auto-facing, bloqueio em pé/agachado, golpe normal, Hadouken, *hitstun*/*blockstun*, barra de vida e modo dummy/troca rápida para P2
+- [x] **Passo 2:** Núcleo determinístico (`fixed.h`, `GameState` serializável de 280 bytes, `InputBuffer` de 10 frames e tabela *data-driven* de golpes) + testes unitários no host
+- [x] **Passo 3:** Protótipo "Footsies" em caixinhas (`pushbox` amarela, `hurtbox` azul, `hitbox` vermelha) — andar, agachar, pular, auto-facing, bloqueio em pé/agachado, golpe normal, Hadouken, *hitstun*/*blockstun*, barra de vida, modo dummy/troca rápida para P2 e deploy USB automático
 - [ ] **Passo 4:** Integração de sprites, animações e áudio
 
 ### Fases Futuras

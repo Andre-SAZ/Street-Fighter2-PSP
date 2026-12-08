@@ -1,0 +1,144 @@
+#include "core/fixed.h"
+#include "core/game_state.h"
+#include "core/input.h"
+#include "core/move_table.h"
+#include "core/simulation.h"
+
+#include <cstdio>
+#include <cstring>
+
+using namespace sf2::core;
+
+namespace {
+
+int g_failures = 0;
+
+#define CHECK(cond, msg)                                                      \
+    do {                                                                      \
+        if (!(cond)) {                                                        \
+            std::printf("[FAIL] %s (line %d)\n", (msg), __LINE__);            \
+            ++g_failures;                                                     \
+        }                                                                     \
+    } while (0)
+
+void test_memcpy_determinism() {
+    GameState a;
+    sim_init(a);
+
+    // Step 20 frames with movement
+    for (int i = 0; i < 20; ++i) {
+        sim_step(a, InputFrame{kDirRight}, InputFrame{kDirLeft});
+    }
+
+    // Snapshot via raw memcpy (simulating rollback save)
+    GameState snapshot;
+    std::memcpy(&snapshot, &a, sizeof(GameState));
+
+    // Advance 'a' by 30 frames with attack + jump
+    for (int i = 0; i < 30; ++i) {
+        InputFrame p1 = (i == 5) ? InputFrame{kBtnLP} : InputFrame{kDirRight};
+        InputFrame p2 = (i == 2) ? InputFrame{kDirUp} : InputFrame{kDirLeft};
+        sim_step(a, p1, p2);
+    }
+
+    // Restore from snapshot and replay exact same 30 frames
+    GameState replayed;
+    std::memcpy(&replayed, &snapshot, sizeof(GameState));
+    for (int i = 0; i < 30; ++i) {
+        InputFrame p1 = (i == 5) ? InputFrame{kBtnLP} : InputFrame{kDirRight};
+        InputFrame p2 = (i == 2) ? InputFrame{kDirUp} : InputFrame{kDirLeft};
+        sim_step(replayed, p1, p2);
+    }
+
+    CHECK(std::memcmp(&a, &replayed, sizeof(GameState)) == 0,
+          "memcpy save/restore + replay must be bit-for-bit identical");
+}
+
+void test_hadouken_input_buffer_and_hit() {
+    GameState state;
+    sim_init(state);
+
+    // Input QCF (↓, ↘, → + LP) over 3 frames
+    sim_step(state, InputFrame{kDirDown}, InputFrame{});
+    sim_step(state, InputFrame{kDirDown | kDirRight}, InputFrame{});
+    sim_step(state, InputFrame{kDirRight | kBtnLP}, InputFrame{});
+
+    CHECK(state.fighters[0].action == FighterAction::Attack,
+          "P1 should enter Attack on QCF + LP");
+    CHECK(state.fighters[0].current_move == MoveId::Hadouken,
+          "QCF + LP must trigger MoveId::Hadouken");
+
+    // Advance until projectile spawns and hits P2
+    bool spawned = false;
+    for (int i = 0; i < 80; ++i) {
+        sim_step(state, InputFrame{}, InputFrame{});
+        if (state.projectiles[0].active) {
+            spawned = true;
+        }
+    }
+
+    CHECK(spawned, "Hadouken projectile must spawn");
+    CHECK(state.fighters[1].health < kMaxHealth,
+          "Hadouken must deal damage to idle P2");
+}
+
+void test_standing_and_crouching_block() {
+    GameState state;
+    sim_init(state);
+
+    // Move fighters close enough for melee
+    state.fighters[0].x = to_fixed(220);
+    state.fighters[1].x = to_fixed(260);
+
+    // P1 does StandPunch (Mid), P2 holds Back (Right, since facing -1)
+    sim_step(state, InputFrame{kBtnLP}, InputFrame{kDirRight});
+    for (int i = 0; i < 12; ++i) {
+        sim_step(state, InputFrame{}, InputFrame{kDirRight});
+    }
+
+    CHECK(state.fighters[1].health == kMaxHealth,
+          "Standing block must prevent damage from normal StandPunch");
+    CHECK(state.fighters[1].action == FighterAction::Blockstun,
+          "Defender must enter Blockstun when blocking");
+
+    // Reset and test CrouchKick (Low) vs standing block -> must HIT!
+    sim_init(state);
+    state.fighters[0].x = to_fixed(220);
+    state.fighters[1].x = to_fixed(260);
+
+    sim_step(state, InputFrame{kDirDown | kBtnLK}, InputFrame{kDirRight});
+    for (int i = 0; i < 12; ++i) {
+        sim_step(state, InputFrame{kDirDown}, InputFrame{kDirRight});
+    }
+
+    CHECK(state.fighters[1].health < kMaxHealth,
+          "CrouchKick (Low) must hit a standing blocker");
+}
+
+void test_auto_facing_crossup() {
+    GameState state;
+    sim_init(state);
+    state.fighters[0].x = to_fixed(350);
+    state.fighters[1].x = to_fixed(150);
+
+    sim_step(state, InputFrame{}, InputFrame{});
+
+    CHECK(state.fighters[0].facing == -1, "P1 must auto-face left when right of P2");
+    CHECK(state.fighters[1].facing == 1, "P2 must auto-face right when left of P1");
+}
+
+}  // namespace
+
+int main() {
+    test_memcpy_determinism();
+    test_hadouken_input_buffer_and_hit();
+    test_standing_and_crouching_block();
+    test_auto_facing_crossup();
+
+    if (g_failures == 0) {
+        std::printf("ALL CORE TESTS PASSED (sizeof(GameState) = %zu bytes)\n", sizeof(GameState));
+        return 0;
+    }
+    std::printf("%d TEST(S) FAILED\n", g_failures);
+    return 1;
+}
