@@ -6,6 +6,14 @@
 
 namespace sf2::core {
 
+enum class CharacterId : uint8_t {
+    Ryu = 0,
+    Ken,
+    Guile,
+    ChunLi,
+    Count
+};
+
 enum class MoveId : uint8_t {
     None = 0,
     StandPunch,
@@ -17,6 +25,10 @@ enum class MoveId : uint8_t {
     Hadouken,
     Shoryuken,
     Tatsumaki,
+    SonicBoom,
+    FlashKick,
+    Kikoken,
+    LightningLegs,
     Throw,
     Count
 };
@@ -32,6 +44,9 @@ enum class MotionType : uint8_t {
     QuarterCircleForward,
     QuarterCircleBack,
     DragonPunch,
+    ChargeBackForward,
+    ChargeDownUp,
+    MashKick,
     CloseThrow
 };
 

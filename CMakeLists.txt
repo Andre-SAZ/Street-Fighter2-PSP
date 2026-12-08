@@ -6,9 +6,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Platform-independent deterministic combat core (zero SDL2 / PSP dependencies).
+# Platform-independent deterministic combat core + CPU AI (zero SDL2 / PSP dependencies).
 add_library(sf2_core STATIC
     src/core/simulation.cpp
+    src/ai/cpu_ai.cpp
 )
 
 target_include_directories(sf2_core PUBLIC
@@ -36,6 +37,7 @@ if(PSP)
         src/platform/input_psp.cpp
         src/render/asset_manager.cpp
         src/render/debug_renderer.cpp
+        src/render/menu_renderer.cpp
         src/render/sprite_renderer.cpp
     )
 

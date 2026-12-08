@@ -1,5 +1,6 @@
 #include "platform/input_psp.h"
 
+#include "ai/cpu_ai.h"
 #include "core/move_table.h"
 
 namespace sf2::platform {
@@ -54,6 +55,12 @@ void input_init(InputState& input) {
     input.prev_select = false;
     input.prev_start = false;
     input.prev_debug_combo = false;
+    input.prev_up = false;
+    input.prev_down = false;
+    input.prev_left = false;
+    input.prev_right = false;
+    input.prev_confirm = false;
+    input.prev_back = false;
 }
 
 void input_shutdown(InputState& input) {
@@ -160,11 +167,36 @@ PollResult input_poll(InputState& input, const sf2::core::GameState& state) {
         result.toggle_hitboxes = true;
     }
 
+    // Menu edge triggers (D-Pad / arrows, Cross/Start = confirm, Circle = back)
+    const bool up_now = pad.has(sf2::core::kDirUp);
+    const bool down_now = pad.has(sf2::core::kDirDown);
+    const bool left_now = pad.has(sf2::core::kDirLeft);
+    const bool right_now = pad.has(sf2::core::kDirRight);
+    const bool confirm_now = pad.has(sf2::core::kBtnLK) || start_now;
+    const bool back_now = pad.has(sf2::core::kBtnMK);
+
+    result.menu_up = up_now && !input.prev_up;
+    result.menu_down = down_now && !input.prev_down;
+    result.menu_left = left_now && !input.prev_left;
+    result.menu_right = right_now && !input.prev_right;
+    result.menu_confirm = confirm_now && !input.prev_confirm;
+    result.menu_back = back_now && !input.prev_back;
+
     input.prev_select = select_now;
     input.prev_start = start_now;
     input.prev_debug_combo = debug_combo_now;
+    input.prev_up = up_now;
+    input.prev_down = down_now;
+    input.prev_left = left_now;
+    input.prev_right = right_now;
+    input.prev_confirm = confirm_now;
+    input.prev_back = back_now;
 
     switch (input.dummy_mode) {
+        case DummyMode::Cpu:
+            result.p1_input = pad;
+            result.p2_input = sf2::ai::cpu_ai_decide(state, 1);
+            break;
         case DummyMode::Idle:
             result.p1_input = pad;
             result.p2_input = sf2::core::InputFrame{};

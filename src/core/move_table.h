@@ -5,8 +5,6 @@
 
 namespace sf2::core {
 
-// Data-driven move definitions (zero character-specific hardcoded logic).
-// Future characters and World Tour avatars reference MoveId entries directly.
 inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
     // MoveId::None
     MoveDef{},
@@ -25,7 +23,7 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::None, kAnyPunchMask, false
     },
 
-    // MoveId::StandKick (high kick poke)
+    // MoveId::StandKick
     MoveDef{
         MoveId::StandKick,
         7, 5, 13,
@@ -39,7 +37,7 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::None, kAnyKickMask, false
     },
 
-    // MoveId::CrouchPunch (fast crouching jab)
+    // MoveId::CrouchPunch
     MoveDef{
         MoveId::CrouchPunch,
         4, 3, 8,
@@ -53,7 +51,7 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::None, kAnyPunchMask, true
     },
 
-    // MoveId::CrouchKick (low sweep with knockdown!)
+    // MoveId::CrouchKick (low sweep + knockdown)
     MoveDef{
         MoveId::CrouchKick,
         6, 4, 15,
@@ -109,7 +107,7 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::QuarterCircleForward, kAnyPunchMask, false
     },
 
-    // MoveId::Shoryuken (DP + Punch: invincible anti-air rising uppercut + knockdown!)
+    // MoveId::Shoryuken (DP + Punch)
     MoveDef{
         MoveId::Shoryuken,
         3, 12, 22,
@@ -123,7 +121,7 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::DragonPunch, kAnyPunchMask, false
     },
 
-    // MoveId::Tatsumaki (QCB + Kick: advancing spinning hurricane kick + knockdown!)
+    // MoveId::Tatsumaki (QCB + Kick)
     MoveDef{
         MoveId::Tatsumaki,
         6, 20, 12,
@@ -135,6 +133,62 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         BoxDef{-10, 32, 54, 26},
         false, 0, 0, BoxDef{},
         MotionType::QuarterCircleBack, kAnyKickMask, false
+    },
+
+    // MoveId::SonicBoom (Guile: Charge Back -> Forward + Punch, super fast recovery!)
+    MoveDef{
+        MoveId::SonicBoom,
+        9, 1, 16,
+        90, 15, 17, 14, 7,
+        to_fixed(20), to_fixed(15),
+        HitHeight::Mid,
+        false, false, false, false, 0,
+        0, 0,
+        BoxDef{},
+        true, 9, fixed_from_fraction(5, 1), BoxDef{28, 46, 26, 16},
+        MotionType::ChargeBackForward, kAnyPunchMask, false
+    },
+
+    // MoveId::FlashKick (Guile: Charge Down -> Up + Kick, wide invincible anti-air arc!)
+    MoveDef{
+        MoveId::FlashKick,
+        4, 13, 24,
+        150, 20, 22, 16, 9,
+        to_fixed(28), to_fixed(20),
+        HitHeight::Mid,
+        false, false, true, false, 8,
+        fixed_from_fraction(3, 2), to_fixed(-10),
+        BoxDef{6, 36, 52, 56},
+        false, 0, 0, BoxDef{},
+        MotionType::ChargeDownUp, kAnyKickMask, false
+    },
+
+    // MoveId::Kikoken (Chun-Li: QCF + Punch, shorter-range crisp projectile)
+    MoveDef{
+        MoveId::Kikoken,
+        10, 1, 20,
+        85, 14, 16, 13, 6,
+        to_fixed(18), to_fixed(14),
+        HitHeight::Mid,
+        false, false, false, false, 0,
+        0, 0,
+        BoxDef{},
+        true, 10, fixed_from_fraction(4, 1), BoxDef{26, 44, 22, 18},
+        MotionType::QuarterCircleForward, kAnyPunchMask, false
+    },
+
+    // MoveId::LightningLegs (Chun-Li: rapid Kick mash, high damage barrage!)
+    MoveDef{
+        MoveId::LightningLegs,
+        5, 18, 12,
+        135, 22, 20, 15, 7,
+        to_fixed(24), to_fixed(18),
+        HitHeight::Mid,
+        false, false, false, false, 0,
+        0, 0,
+        BoxDef{14, 24, 54, 42},
+        false, 0, 0, BoxDef{},
+        MotionType::MashKick, kAnyKickMask, false
     },
 
     // MoveId::Throw (Close + Forward/Back + MP/HP: unblockable!)

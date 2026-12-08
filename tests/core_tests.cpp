@@ -1,3 +1,5 @@
+#include "ai/cpu_ai.h"
+#include "core/fighter_def.h"
 #include "core/fixed.h"
 #include "core/game_state.h"
 #include "core/input.h"
@@ -168,6 +170,52 @@ void test_shoryuken_tatsumaki_throw_and_camera() {
     CHECK(state.camera_x > start_cam, "2D camera must scroll right when fighters move right");
 }
 
+void test_charge_mash_and_cpu_ai() {
+    // 1. Guile Charge Back -> Forward + Punch = Sonic Boom
+    GameState state;
+    sim_init_match(state, CharacterId::Guile, CharacterId::Ryu, true);
+    for (int i = 0; i < kChargeRequiredFrames + 2; ++i) {
+        sim_step(state, InputFrame{kDirLeft}, InputFrame{});
+    }
+    sim_step(state, InputFrame{kDirRight | kBtnMP}, InputFrame{});
+    CHECK(state.fighters[0].current_move == MoveId::SonicBoom,
+          "Guile Back Charge -> Fwd+MP must trigger MoveId::SonicBoom");
+
+    // 2. Guile Charge Down -> Up + Kick = Flash Kick
+    sim_init_match(state, CharacterId::Guile, CharacterId::Ryu, true);
+    for (int i = 0; i < kChargeRequiredFrames + 2; ++i) {
+        sim_step(state, InputFrame{kDirDown}, InputFrame{});
+    }
+    sim_step(state, InputFrame{kDirUp | kBtnHK}, InputFrame{});
+    CHECK(state.fighters[0].current_move == MoveId::FlashKick,
+          "Guile Down Charge -> Up+HK must trigger MoveId::FlashKick");
+
+    // 3. Chun-Li rapid Kick mash = Lightning Legs
+    sim_init_match(state, CharacterId::ChunLi, CharacterId::Ryu, true);
+    sim_step(state, InputFrame{kBtnLK}, InputFrame{});
+    sim_step(state, InputFrame{}, InputFrame{});
+    sim_step(state, InputFrame{kBtnLK}, InputFrame{});
+    sim_step(state, InputFrame{}, InputFrame{});
+    // Wait for first StandKick to finish or cancel; test fresh mash trigger
+    sim_init_match(state, CharacterId::ChunLi, CharacterId::Ryu, true);
+    state.fighters[0].kick_mash_count = 2;
+    state.fighters[0].kick_mash_timer = 20;
+    sim_step(state, InputFrame{kBtnLK}, InputFrame{});
+    CHECK(state.fighters[0].current_move == MoveId::LightningLegs,
+          "Chun-Li 3rd rapid kick must trigger MoveId::LightningLegs");
+
+    // 4. Deterministic CPU AI produces identical match state on replay
+    GameState a, b;
+    sim_init_match(a, CharacterId::Ryu, CharacterId::Guile, true);
+    sim_init_match(b, CharacterId::Ryu, CharacterId::Guile, true);
+    for (int i = 0; i < 120; ++i) {
+        sim_step(a, sf2::ai::cpu_ai_decide(a, 0), sf2::ai::cpu_ai_decide(a, 1));
+        sim_step(b, sf2::ai::cpu_ai_decide(b, 0), sf2::ai::cpu_ai_decide(b, 1));
+    }
+    CHECK(std::memcmp(&a, &b, sizeof(GameState)) == 0,
+          "CPU vs CPU simulation must be 100% deterministic");
+}
+
 }  // namespace
 
 int main() {
@@ -176,6 +224,7 @@ int main() {
     test_standing_and_crouching_block();
     test_auto_facing_crossup();
     test_shoryuken_tatsumaki_throw_and_camera();
+    test_charge_mash_and_cpu_ai();
 
     if (g_failures == 0) {
         std::printf("ALL CORE TESTS PASSED (sizeof(GameState) = %zu bytes)\n", sizeof(GameState));

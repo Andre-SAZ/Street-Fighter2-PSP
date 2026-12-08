@@ -35,6 +35,18 @@ bool assets_load_match(
         assets.img_initialized = true;
     }
 
+    // Free any previously loaded match textures before loading new fighters (32 MB RAM discipline)
+    auto destroy = [](SDL_Texture*& t) {
+        if (t) {
+            SDL_DestroyTexture(t);
+            t = nullptr;
+        }
+    };
+    destroy(assets.stage);
+    destroy(assets.fighters[0]);
+    destroy(assets.fighters[1]);
+    destroy(assets.hadouken);
+
     assets.stage       = load_png_texture(renderer, stage_path);
     assets.fighters[0] = load_png_texture(renderer, p1_sheet_path);
     assets.fighters[1] = load_png_texture(renderer, p2_sheet_path);

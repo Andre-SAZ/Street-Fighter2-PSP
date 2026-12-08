@@ -1,14 +1,12 @@
 #include "core/simulation.h"
 
+#include "core/fighter_def.h"
 #include "core/move_table.h"
 
 namespace sf2::core {
 
 namespace {
 
-constexpr Fixed kWalkForwardSpeed = fixed_from_fraction(5, 2);    //  2.50 px/frame
-constexpr Fixed kWalkBackSpeed    = fixed_from_fraction(9, 5);    //  1.80 px/frame
-constexpr Fixed kJumpVelY         = to_fixed(-11);                // -11.0 px/frame
 constexpr Fixed kJumpVelXForward  = fixed_from_fraction(13, 5);   //  2.60 px/frame
 constexpr Fixed kJumpVelXBack     = fixed_from_fraction(-11, 5);  // -2.20 px/frame
 constexpr Fixed kGravity          = fixed_from_fraction(5, 8);    //  0.625 px/frame^2
@@ -38,29 +36,19 @@ Fixed abs_fixed(Fixed v) {
 Fixed clamp_stage_x(Fixed x) {
     const Fixed min_x = kStageLeftWall + kHalfFighterWidth;
     const Fixed max_x = kStageRightWall - kHalfFighterWidth;
-    if (x < min_x) {
-        return min_x;
-    }
-    if (x > max_x) {
-        return max_x;
-    }
+    if (x < min_x) return min_x;
+    if (x > max_x) return max_x;
     return x;
 }
 
 bool is_at_wall(const FighterState& f, int8_t push_dir) {
     const Fixed min_x = kStageLeftWall + kHalfFighterWidth;
     const Fixed max_x = kStageRightWall - kHalfFighterWidth;
-    if (push_dir < 0) {
-        return f.x <= min_x;
-    }
-    return f.x >= max_x;
+    return (push_dir < 0) ? (f.x <= min_x) : (f.x >= max_x);
 }
 
 bool is_invulnerable(const FighterState& f) {
-    if (f.wakeup_invuln > 0) {
-        return true;
-    }
-    if (f.action == FighterAction::Knockdown) {
+    if (f.wakeup_invuln > 0 || f.action == FighterAction::Knockdown) {
         return true;
     }
     if (f.action == FighterAction::Attack && f.current_move != MoveId::None) {
@@ -79,6 +67,78 @@ bool has_active_projectile(const GameState& state, uint8_t owner) {
         }
     }
     return false;
+}
+
+void reset_round_positions(GameState& state, bool skip_intro) {
+    state.round_timer_frames = kRoundTimerFrames;
+    state.hitstop_frames = 0;
+    state.round_over = 0;
+    state.round_phase = skip_intro ? RoundPhase::Fight : RoundPhase::Intro;
+    state.phase_timer = skip_intro ? 0 : 75;
+
+    for (uint8_t i = 0; i < kMaxProjectiles; ++i) {
+        state.projectiles[i] = ProjectileState{};
+    }
+
+    for (uint8_t i = 0; i < 2; ++i) {
+        const CharacterId cid = state.fighters[i].character;
+        const FighterProfile& prof = get_fighter_profile(cid);
+        FighterState& f = state.fighters[i];
+        f = FighterState{};
+        f.character = cid;
+        f.y = kGroundY;
+        f.health = prof.max_health;
+        f.max_health = prof.max_health;
+        for (uint8_t m = 0; m < kMaxMoveSlots; ++m) {
+            f.move_slots[m] = prof.move_slots[m];
+        }
+    }
+
+    state.fighters[0].x = to_fixed(294);
+    state.fighters[0].facing = 1;
+    state.fighters[1].x = to_fixed(474);
+    state.fighters[1].facing = -1;
+    state.camera_x = to_fixed((kStageWidth - kViewportWidth) / 2);
+}
+
+void update_charge_and_mash(FighterState& f) {
+    const uint8_t dir = to_numpad_dir(f.input_buffer.get(0), f.facing);
+    const bool holding_back = (dir == 4 || dir == 1 || dir == 7);
+    const bool holding_down = (dir == 1 || dir == 2 || dir == 3);
+
+    // Back charge (for Sonic Boom)
+    if (holding_back) {
+        if (f.back_charge < 60) ++f.back_charge;
+        if (f.back_charge >= kChargeRequiredFrames) {
+            f.back_charge_window = kChargeReleaseWindow;
+        }
+    } else {
+        f.back_charge = 0;
+        if (f.back_charge_window > 0) --f.back_charge_window;
+    }
+
+    // Down charge (for Flash Kick)
+    if (holding_down) {
+        if (f.down_charge < 60) ++f.down_charge;
+        if (f.down_charge >= kChargeRequiredFrames) {
+            f.down_charge_window = kChargeReleaseWindow;
+        }
+    } else {
+        f.down_charge = 0;
+        if (f.down_charge_window > 0) --f.down_charge_window;
+    }
+
+    // Kick mash tracker (for Chun-Li Lightning Legs)
+    if (f.kick_mash_timer > 0) {
+        --f.kick_mash_timer;
+        if (f.kick_mash_timer == 0) {
+            f.kick_mash_count = 0;
+        }
+    }
+    if (f.input_buffer.button_just_pressed(kAnyKickMask)) {
+        if (f.kick_mash_count < 10) ++f.kick_mash_count;
+        f.kick_mash_timer = 24;
+    }
 }
 
 void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, const MoveDef& move) {
@@ -100,13 +160,12 @@ void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, co
             p.w = move.projectile_box.w;
             p.h = move.projectile_box.h;
 
-            // LP = slower, MP = normal, HP = faster Hadouken!
             const InputFrame cur = f.input_buffer.get(0);
             Fixed speed = move.projectile_speed;
             if (cur.has(kBtnHP)) {
-                speed = fixed_from_fraction(11, 2);  // 5.5 px/frame
+                speed += fixed_from_fraction(1, 1);
             } else if (cur.has(kBtnLP)) {
-                speed = fixed_from_fraction(7, 2);   // 3.5 px/frame
+                speed -= fixed_from_fraction(1, 1);
             }
             p.vx = speed * f.facing;
             p.damage = move.damage;
@@ -130,6 +189,17 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
     f.move_hit_connected = false;
     f.crouching = def.requires_crouch;
 
+    if (def.motion == MotionType::ChargeBackForward) {
+        f.back_charge = 0;
+        f.back_charge_window = 0;
+    } else if (def.motion == MotionType::ChargeDownUp) {
+        f.down_charge = 0;
+        f.down_charge_window = 0;
+    } else if (def.motion == MotionType::MashKick) {
+        f.kick_mash_count = 0;
+        f.kick_mash_timer = 0;
+    }
+
     if (!def.air_only) {
         if (def.launch_vx != 0 || def.launch_vy != 0) {
             f.vx = def.launch_vx * f.facing;
@@ -149,11 +219,11 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
     const FighterState& opp = state.fighters[1 - player_idx];
     const uint8_t dir = to_numpad_dir(f.input_buffer.get(0), f.facing);
     const bool holding_down = (dir == 1 || dir == 2 || dir == 3);
+    const bool holding_forward = (dir == 6 || dir == 3 || dir == 9);
+    const bool holding_up = (dir == 7 || dir == 8 || dir == 9);
 
     if (airborne) {
-        if (special_only) {
-            return MoveId::None;
-        }
+        if (special_only) return MoveId::None;
         for (uint8_t i = 0; i < kMaxMoveSlots; ++i) {
             const MoveId id = f.move_slots[i];
             if (id == MoveId::None) continue;
@@ -166,7 +236,7 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
         return MoveId::None;
     }
 
-    // 1. Special motions (DP -> QCF -> QCB -> CloseThrow)
+    // 1. Special motions (DP, Charge, Mash, QCF, QCB, CloseThrow)
     for (uint8_t i = 0; i < kMaxMoveSlots; ++i) {
         const MoveId id = f.move_slots[i];
         if (id == MoveId::None) continue;
@@ -175,27 +245,40 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
         if (def.spawns_projectile && has_active_projectile(state, player_idx)) continue;
         if (!f.input_buffer.button_just_pressed(def.button_mask)) continue;
 
-        if (def.motion == MotionType::DragonPunch && f.input_buffer.check_dp(f.facing)) {
-            return id;
-        }
-        if (def.motion == MotionType::QuarterCircleForward && f.input_buffer.check_qcf(f.facing)) {
-            return id;
-        }
-        if (def.motion == MotionType::QuarterCircleBack && f.input_buffer.check_qcb(f.facing)) {
-            return id;
-        }
-        if (!special_only && def.motion == MotionType::CloseThrow) {
-            const bool holding_horiz = (dir == 6 || dir == 4);
-            const bool close_enough = abs_fixed(opp.x - f.x) <= kThrowRange;
-            if (holding_horiz && close_enough && is_grounded(opp) && !is_invulnerable(opp)) {
-                return id;
-            }
+        switch (def.motion) {
+            case MotionType::DragonPunch:
+                if (f.input_buffer.check_dp(f.facing)) return id;
+                break;
+            case MotionType::QuarterCircleForward:
+                if (f.input_buffer.check_qcf(f.facing)) return id;
+                break;
+            case MotionType::QuarterCircleBack:
+                if (f.input_buffer.check_qcb(f.facing)) return id;
+                break;
+            case MotionType::ChargeBackForward:
+                if (holding_forward && f.back_charge_window > 0) return id;
+                break;
+            case MotionType::ChargeDownUp:
+                if (holding_up && f.down_charge_window > 0) return id;
+                break;
+            case MotionType::MashKick:
+                if (f.kick_mash_count >= 3) return id;
+                break;
+            case MotionType::CloseThrow:
+                if (!special_only) {
+                    const bool holding_horiz = (dir == 6 || dir == 4);
+                    const bool close_enough = abs_fixed(opp.x - f.x) <= kThrowRange;
+                    if (holding_horiz && close_enough && is_grounded(opp) && !is_invulnerable(opp)) {
+                        return id;
+                    }
+                }
+                break;
+            default:
+                break;
         }
     }
 
-    if (special_only) {
-        return MoveId::None;
-    }
+    if (special_only) return MoveId::None;
 
     // 2. Grounded normals
     for (uint8_t i = 0; i < kMaxMoveSlots; ++i) {
@@ -225,12 +308,12 @@ void apply_ground_friction(FighterState& f) {
 void update_fighter(GameState& state, uint8_t idx) {
     FighterState& f = state.fighters[idx];
     const FighterState& opp = state.fighters[1 - idx];
+    const FighterProfile& prof = get_fighter_profile(f.character);
 
     if (f.wakeup_invuln > 0) {
         --f.wakeup_invuln;
     }
 
-    // Stun states
     if (f.action == FighterAction::Hitstun || f.action == FighterAction::Blockstun) {
         ++f.action_frame;
         if (f.stun_frames > 0) --f.stun_frames;
@@ -253,7 +336,6 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    // Knockdown state (gets back up after knockdown_frames if alive)
     if (f.action == FighterAction::Knockdown) {
         ++f.action_frame;
         if (is_grounded(f)) {
@@ -268,9 +350,7 @@ void update_fighter(GameState& state, uint8_t idx) {
             f.vy = 0;
         }
         if (f.health > 0 && is_grounded(f)) {
-            if (f.knockdown_frames > 0) {
-                --f.knockdown_frames;
-            }
+            if (f.knockdown_frames > 0) --f.knockdown_frames;
             if (f.knockdown_frames == 0) {
                 f.action = FighterAction::Idle;
                 f.action_frame = 0;
@@ -282,11 +362,11 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    // Attack state
     if (f.action == FighterAction::Attack) {
         const MoveDef& move = get_move_def(f.current_move);
 
-        if (move.cancellable_into_special && f.move_hit_connected && is_grounded(f)) {
+        if (move.cancellable_into_special && f.move_hit_connected && is_grounded(f) &&
+            state.round_phase == RoundPhase::Fight) {
             const MoveId cancel_move = check_triggered_move(state, idx, true, false);
             if (cancel_move != MoveId::None) {
                 start_move(state, f, cancel_move);
@@ -300,7 +380,6 @@ void update_fighter(GameState& state, uint8_t idx) {
             state.audio_events |= kSfxHadouken;
         }
 
-        // Tatsumaki glides horizontally during active frames; Shoryuken & jump attacks follow gravity
         const bool tatsumaki_glide =
             (f.current_move == MoveId::Tatsumaki) &&
             (f.action_frame >= move.startup_frames) &&
@@ -320,7 +399,6 @@ void update_fighter(GameState& state, uint8_t idx) {
         if (f.y >= kGroundY) {
             f.y = kGroundY;
             f.vy = 0;
-            // Landing cancels aerial normals cleanly
             if (move.air_only) {
                 f.current_move = MoveId::None;
                 f.move_hit_connected = false;
@@ -341,9 +419,8 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    // Airborne jump state (supports JumpPunch / JumpKick!)
     if (f.action == FighterAction::Jump) {
-        if (state.round_over == 0) {
+        if (state.round_phase == RoundPhase::Fight) {
             const MoveId air_move = check_triggered_move(state, idx, false, true);
             if (air_move != MoveId::None) {
                 start_move(state, f, air_move);
@@ -365,15 +442,16 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    // Grounded controllable states: auto-facing toward opponent
+    // Auto-facing toward opponent when grounded and controllable
     if (opp.x != f.x) {
         f.facing = (opp.x > f.x) ? 1 : -1;
     }
 
-    if (state.round_over != 0) {
+    if (state.round_phase != RoundPhase::Fight) {
         f.vx = 0;
         f.action = FighterAction::Idle;
         f.crouching = false;
+        ++f.action_frame;
         return;
     }
 
@@ -390,7 +468,7 @@ void update_fighter(GameState& state, uint8_t idx) {
         f.action = FighterAction::Jump;
         f.action_frame = 0;
         f.crouching = false;
-        f.vy = kJumpVelY;
+        f.vy = prof.jump_vel_y;
         if (dir == 9) {
             f.vx = kJumpVelXForward * f.facing;
         } else if (dir == 7) {
@@ -416,10 +494,10 @@ void update_fighter(GameState& state, uint8_t idx) {
     f.crouching = false;
     if (dir == 6) {
         f.action = FighterAction::WalkForward;
-        f.vx = kWalkForwardSpeed * f.facing;
+        f.vx = prof.walk_forward_speed * f.facing;
     } else if (dir == 4) {
         f.action = FighterAction::WalkBack;
-        f.vx = -kWalkBackSpeed * f.facing;
+        f.vx = -prof.walk_back_speed * f.facing;
     } else {
         f.action = FighterAction::Idle;
         f.vx = 0;
@@ -433,7 +511,6 @@ void resolve_pushboxes_and_camera(GameState& state) {
     FighterState& p1 = state.fighters[0];
     FighterState& p2 = state.fighters[1];
 
-    // 1. Prevent fighters from overlapping pushboxes
     const Rect b1 = sim_get_pushbox(p1);
     const Rect b2 = sim_get_pushbox(p2);
     if (rect_intersects(b1, b2)) {
@@ -441,8 +518,7 @@ void resolve_pushboxes_and_camera(GameState& state) {
         const Fixed center2 = b2.x + (b2.w / 2);
         const Fixed min_dist = (b1.w + b2.w) / 2;
         const Fixed diff = center2 - center1;
-        const Fixed abs_diff = abs_fixed(diff);
-        const Fixed overlap = min_dist - abs_diff;
+        const Fixed overlap = min_dist - abs_fixed(diff);
         if (overlap > 0) {
             const Fixed half_push = (overlap + 1) / 2;
             if (diff >= 0) {
@@ -455,7 +531,6 @@ void resolve_pushboxes_and_camera(GameState& state) {
         }
     }
 
-    // 2. Clamp maximum horizontal separation (classic SF2 screen edge tether)
     const Fixed sep = p2.x - p1.x;
     if (abs_fixed(sep) > kMaxFighterSeparation) {
         const Fixed excess = (abs_fixed(sep) - kMaxFighterSeparation + 1) / 2;
@@ -468,7 +543,6 @@ void resolve_pushboxes_and_camera(GameState& state) {
         }
     }
 
-    // 3. Center scrolling camera on midpoint between P1 and P2
     const Fixed mid_x = (p1.x + p2.x) / 2;
     Fixed cam = mid_x - to_fixed(kViewportWidth / 2);
     const Fixed max_cam = to_fixed(kStageWidth - kViewportWidth);
@@ -478,9 +552,7 @@ void resolve_pushboxes_and_camera(GameState& state) {
 }
 
 bool can_block_hit(const FighterState& defender, HitHeight height, bool unblockable) {
-    if (unblockable || !is_grounded(defender)) {
-        return false;
-    }
+    if (unblockable || !is_grounded(defender)) return false;
     if (defender.action == FighterAction::Attack ||
         defender.action == FighterAction::Hitstun ||
         defender.action == FighterAction::Knockdown) {
@@ -601,13 +673,10 @@ void resolve_combat_hits(GameState& state) {
     for (uint8_t atk_idx = 0; atk_idx < 2; ++atk_idx) {
         const FighterState& atk = state.fighters[atk_idx];
         const FighterState& def = state.fighters[1 - atk_idx];
-        if (atk.move_hit_connected || is_invulnerable(def)) {
-            continue;
-        }
+        if (atk.move_hit_connected || is_invulnerable(def)) continue;
         Rect hitbox;
         if (sim_get_active_hitbox(atk, hitbox)) {
-            const Rect hurtbox = sim_get_hurtbox(def);
-            if (rect_intersects(hitbox, hurtbox)) {
+            if (rect_intersects(hitbox, sim_get_hurtbox(def))) {
                 melee_hit[atk_idx] = true;
             }
         }
@@ -619,20 +688,10 @@ void resolve_combat_hits(GameState& state) {
         const MoveDef& move = get_move_def(atk.current_move);
         atk.move_hit_connected = true;
         apply_impact(
-            state,
-            atk_idx,
-            static_cast<uint8_t>(1 - atk_idx),
-            move.damage,
-            move.chip_damage,
-            move.hitstun,
-            move.blockstun,
-            move.hitstop,
-            move.hit_pushback,
-            move.block_pushback,
-            move.hit_height,
-            false,
-            move.causes_knockdown,
-            move.unblockable
+            state, atk_idx, static_cast<uint8_t>(1 - atk_idx),
+            move.damage, move.chip_damage, move.hitstun, move.blockstun, move.hitstop,
+            move.hit_pushback, move.block_pushback, move.hit_height,
+            false, move.causes_knockdown, move.unblockable
         );
     }
 
@@ -641,85 +700,74 @@ void resolve_combat_hits(GameState& state) {
         if (!p.active) continue;
         const uint8_t def_idx = static_cast<uint8_t>(1 - p.owner);
         if (is_invulnerable(state.fighters[def_idx])) continue;
-        const Rect pbox = sim_get_projectile_box(p);
-        const Rect hurtbox = sim_get_hurtbox(state.fighters[def_idx]);
-        if (rect_intersects(pbox, hurtbox)) {
+        if (rect_intersects(sim_get_projectile_box(p), sim_get_hurtbox(state.fighters[def_idx]))) {
             p.active = false;
             apply_impact(
-                state,
-                p.owner,
-                def_idx,
-                p.damage,
-                p.chip_damage,
-                p.hitstun,
-                p.blockstun,
-                p.hitstop,
-                p.hit_pushback,
-                p.block_pushback,
-                HitHeight::Mid,
-                true,
-                false,
-                false
+                state, p.owner, def_idx,
+                p.damage, p.chip_damage, p.hitstun, p.blockstun, p.hitstop,
+                p.hit_pushback, p.block_pushback, HitHeight::Mid,
+                true, false, false
             );
         }
     }
 }
 
 void evaluate_round_end(GameState& state) {
-    if (state.round_over != 0) return;
+    if (state.round_phase != RoundPhase::Fight) return;
 
     const bool p1_ko = state.fighters[0].health <= 0;
     const bool p2_ko = state.fighters[1].health <= 0;
+
+    uint8_t winner = 0;
+    bool by_ko = false;
     if (p1_ko && p2_ko) {
-        state.round_over = 3;
+        winner = 3;
+        by_ko = true;
     } else if (p2_ko) {
-        state.round_over = 1;
+        winner = 1;
+        by_ko = true;
     } else if (p1_ko) {
-        state.round_over = 2;
+        winner = 2;
+        by_ko = true;
     } else if (state.round_timer_frames == 0) {
         if (state.fighters[0].health > state.fighters[1].health) {
-            state.round_over = 1;
+            winner = 1;
         } else if (state.fighters[1].health > state.fighters[0].health) {
-            state.round_over = 2;
+            winner = 2;
         } else {
-            state.round_over = 3;
+            winner = 3;
+        }
+    }
+
+    if (winner != 0) {
+        state.round_over = winner;
+        if (winner == 1 && state.rounds_won[0] < 2) ++state.rounds_won[0];
+        if (winner == 2 && state.rounds_won[1] < 2) ++state.rounds_won[1];
+
+        if (by_ko) {
+            state.round_phase = RoundPhase::KoSlowMo;
+            state.phase_timer = 54;  // Dramatic SF2 slow-motion K.O.
+        } else {
+            state.round_phase = RoundPhase::RoundEnd;
+            state.phase_timer = 75;
         }
     }
 }
 
 }  // namespace
 
-void sim_init(GameState& state) {
+void sim_init_match(GameState& state, CharacterId p1, CharacterId p2, bool skip_intro) {
     state = GameState{};
-    state.round_timer_frames = kRoundTimerFrames;
+    state.round_number = 1;
+    state.rounds_won[0] = 0;
+    state.rounds_won[1] = 0;
+    state.fighters[0].character = p1;
+    state.fighters[1].character = p2;
+    reset_round_positions(state, skip_intro);
+}
 
-    for (uint8_t i = 0; i < 2; ++i) {
-        FighterState& f = state.fighters[i];
-        f = FighterState{};
-        f.y = kGroundY;
-        f.health = kMaxHealth;
-
-        // Full data-driven Shoto moveset (priority order: specials -> throw -> normals -> air)
-        f.move_slots[0] = MoveId::Shoryuken;
-        f.move_slots[1] = MoveId::Hadouken;
-        f.move_slots[2] = MoveId::Tatsumaki;
-        f.move_slots[3] = MoveId::Throw;
-        f.move_slots[4] = MoveId::CrouchKick;
-        f.move_slots[5] = MoveId::CrouchPunch;
-        f.move_slots[6] = MoveId::StandKick;
-        f.move_slots[7] = MoveId::StandPunch;
-        f.move_slots[8] = MoveId::JumpKick;
-        f.move_slots[9] = MoveId::JumpPunch;
-    }
-
-    // Start centered in the 768px scrolling arena
-    state.fighters[0].x = to_fixed(294);
-    state.fighters[0].facing = 1;
-
-    state.fighters[1].x = to_fixed(474);
-    state.fighters[1].facing = -1;
-
-    state.camera_x = to_fixed((kStageWidth - kViewportWidth) / 2);
+void sim_init(GameState& state) {
+    sim_init_match(state, CharacterId::Ryu, CharacterId::Ken, true);
 }
 
 void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
@@ -728,13 +776,65 @@ void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
 
     state.fighters[0].input_buffer.push(p1_input);
     state.fighters[1].input_buffer.push(p2_input);
+    update_charge_and_mash(state.fighters[0]);
+    update_charge_and_mash(state.fighters[1]);
 
+    // Round phase transitions
+    if (state.round_phase == RoundPhase::Intro) {
+        if (state.phase_timer > 0) --state.phase_timer;
+        if (state.phase_timer == 0) {
+            state.round_phase = RoundPhase::Fight;
+        }
+        update_fighter(state, 0);
+        update_fighter(state, 1);
+        return;
+    }
+
+    if (state.round_phase == RoundPhase::KoSlowMo) {
+        if (state.phase_timer > 0) --state.phase_timer;
+        if (state.phase_timer == 0) {
+            state.round_phase = RoundPhase::RoundEnd;
+            state.phase_timer = 75;
+        }
+        // Classic SF2 slow-motion K.O.: step physics 1 out of every 3 frames!
+        if ((state.frame % 3) != 0) {
+            return;
+        }
+        update_fighter(state, 0);
+        update_fighter(state, 1);
+        resolve_pushboxes_and_camera(state);
+        update_projectiles(state);
+        return;
+    }
+
+    if (state.round_phase == RoundPhase::RoundEnd) {
+        if (state.phase_timer > 0) --state.phase_timer;
+        update_fighter(state, 0);
+        update_fighter(state, 1);
+        if (state.phase_timer == 0) {
+            if (state.rounds_won[0] >= 2 || state.rounds_won[1] >= 2) {
+                state.round_phase = RoundPhase::MatchOver;
+            } else {
+                ++state.round_number;
+                reset_round_positions(state, false);
+            }
+        }
+        return;
+    }
+
+    if (state.round_phase == RoundPhase::MatchOver) {
+        update_fighter(state, 0);
+        update_fighter(state, 1);
+        return;
+    }
+
+    // Active Fight phase
     if (state.hitstop_frames > 0) {
         --state.hitstop_frames;
         return;
     }
 
-    if (state.round_over == 0 && state.round_timer_frames > 0) {
+    if (state.round_timer_frames > 0) {
         --state.round_timer_frames;
     }
 

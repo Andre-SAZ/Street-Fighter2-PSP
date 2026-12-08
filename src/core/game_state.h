@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/fighter_def.h"
 #include "core/fixed.h"
 #include "core/input.h"
 #include "core/move_data.h"
@@ -22,7 +23,8 @@ inline constexpr Fixed kGroundY = to_fixed(236);
 inline constexpr int16_t kMaxHealth = 1000;
 inline constexpr uint16_t kRoundTimerFrames = 99 * 60;
 inline constexpr uint8_t kMaxProjectiles = 4;
-inline constexpr uint8_t kMaxMoveSlots = 10;
+inline constexpr uint8_t kChargeRequiredFrames = 40;
+inline constexpr uint8_t kChargeReleaseWindow = 12;
 
 enum AudioEventBit : uint16_t {
     kSfxWhiff    = 1u << 0,
@@ -30,6 +32,14 @@ enum AudioEventBit : uint16_t {
     kSfxBlock    = 1u << 2,
     kSfxHadouken = 1u << 3,
     kSfxKo       = 1u << 4,
+};
+
+enum class RoundPhase : uint8_t {
+    Intro = 0,     // "ROUND X — FIGHT!"
+    Fight,         // Active combat
+    KoSlowMo,      // Dramatic SF2 slow-motion K.O.
+    RoundEnd,      // Brief pause before next round
+    MatchOver      // Winner reached 2 rounds
 };
 
 enum class FighterAction : uint8_t {
@@ -45,6 +55,7 @@ enum class FighterAction : uint8_t {
 };
 
 struct FighterState {
+    CharacterId character = CharacterId::Ryu;
     Fixed x = 0;
     Fixed y = 0;
     Fixed vx = 0;
@@ -52,6 +63,7 @@ struct FighterState {
 
     int8_t facing = 1;  // +1 = right, -1 = left
     int16_t health = kMaxHealth;
+    int16_t max_health = kMaxHealth;
 
     FighterAction action = FighterAction::Idle;
     uint16_t action_frame = 0;
@@ -62,6 +74,14 @@ struct FighterState {
     uint8_t stun_frames = 0;
     uint8_t knockdown_frames = 0;
     uint8_t wakeup_invuln = 0;
+
+    // Deterministic Charge (Guile) & Mash (Chun-Li) counters
+    uint8_t back_charge = 0;
+    uint8_t back_charge_window = 0;
+    uint8_t down_charge = 0;
+    uint8_t down_charge_window = 0;
+    uint8_t kick_mash_count = 0;
+    uint8_t kick_mash_timer = 0;
 
     InputBuffer input_buffer = {};
     MoveId move_slots[kMaxMoveSlots] = {};
@@ -96,9 +116,15 @@ struct GameState {
     uint16_t round_timer_frames = kRoundTimerFrames;
     uint16_t audio_events = 0;  // Cleared every sim_step; read by platform audio layer
     uint8_t hitstop_frames = 0;
-    uint8_t round_over = 0;     // 0 = ongoing, 1 = P1 wins, 2 = P2 wins, 3 = draw
 
-    Fixed camera_x = 0;         // Left edge of 480px viewport in world coordinates
+    // Best-of-3 match tracking
+    uint8_t round_number = 1;
+    uint8_t rounds_won[2] = {0, 0};
+    RoundPhase round_phase = RoundPhase::Fight;
+    uint16_t phase_timer = 0;
+    uint8_t round_over = 0;  // 0 = ongoing, 1 = P1 wins round/match, 2 = P2 wins, 3 = draw
+
+    Fixed camera_x = 0;      // Left edge of 480px viewport in world coordinates
 
     FighterState fighters[2] = {};
     ProjectileState projectiles[kMaxProjectiles] = {};
