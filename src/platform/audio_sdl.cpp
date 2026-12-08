@@ -31,6 +31,7 @@ bool audio_init(AudioContext& ctx) {
 
     ctx.sfx_whiff        = Mix_LoadWAV("assets/sfx/whiff.wav");
     ctx.sfx_hit_light    = Mix_LoadWAV("assets/sfx/hit_light.wav");
+    ctx.sfx_hit_med      = Mix_LoadWAV("assets/sfx/hit.wav");
     ctx.sfx_hit_heavy    = Mix_LoadWAV("assets/sfx/hit_heavy.wav");
     ctx.sfx_block        = Mix_LoadWAV("assets/sfx/block.wav");
     ctx.sfx_hadouken     = Mix_LoadWAV("assets/sfx/hadouken.wav");
@@ -76,6 +77,9 @@ void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
     }
     if ((event_mask & sf2::core::kSfxHitLight) && ctx.sfx_hit_light) {
         Mix_PlayChannel(-1, ctx.sfx_hit_light, 0);
+    }
+    if ((event_mask & sf2::core::kSfxHitMed) && ctx.sfx_hit_med) {
+        Mix_PlayChannel(-1, ctx.sfx_hit_med, 0);
     }
     if ((event_mask & sf2::core::kSfxHit) && ctx.sfx_hit_heavy) {
         Mix_PlayChannel(-1, ctx.sfx_hit_heavy, 0);
@@ -132,6 +136,7 @@ void audio_shutdown(AudioContext& ctx) {
     };
     free_chunk(ctx.sfx_whiff);
     free_chunk(ctx.sfx_hit_light);
+    free_chunk(ctx.sfx_hit_med);
     free_chunk(ctx.sfx_hit_heavy);
     free_chunk(ctx.sfx_block);
     free_chunk(ctx.sfx_hadouken);

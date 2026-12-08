@@ -19,6 +19,7 @@ struct AudioContext {
 
     Mix_Chunk* sfx_whiff = nullptr;
     Mix_Chunk* sfx_hit_light = nullptr;
+    Mix_Chunk* sfx_hit_med = nullptr;
     Mix_Chunk* sfx_hit_heavy = nullptr;
     Mix_Chunk* sfx_block = nullptr;
     Mix_Chunk* sfx_hadouken = nullptr;

@@ -697,6 +697,8 @@ void apply_impact(
         def.move_hit_connected = false;
         if (damage >= 100 || causes_knockdown) {
             state.audio_events |= kSfxHit;
+        } else if (damage >= 75) {
+            state.audio_events |= kSfxHitMed;
         } else {
             state.audio_events |= kSfxHitLight;
         }

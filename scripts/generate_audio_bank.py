@@ -53,7 +53,19 @@ def generate_sfx_bank() -> None:
         out.append((body * 0.65 + snap * 0.75) * 0.85)
     write_wav(os.path.join(ASSETS, "sfx", "hit_light.wav"), out)
 
-    # 3. hit_heavy.wav (booming fierce / sweep / special impact!)
+    # 3. hit.wav (solid medium MP/MK impact!)
+    n = int(SR * 0.16)
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / n
+        freq = 265.0 * ((1.0 - t) ** 2.2) + 60.0
+        ph += 2.0 * math.pi * freq / SR
+        body = math.sin(ph) * ((1.0 - t) ** 1.65)
+        crack = rng.uniform(-1.0, 1.0) * ((1.0 - t) ** 5.0)
+        out.append((body * 0.72 + crack * 0.68) * 0.90)
+    write_wav(os.path.join(ASSETS, "sfx", "hit.wav"), out)
+
+    # 4. hit_heavy.wav (booming fierce / sweep / special impact!)
     n = int(SR * 0.22)
     out, ph = [], 0.0
     for i in range(n):
@@ -65,8 +77,6 @@ def generate_sfx_bank() -> None:
         crack = rng.uniform(-1.0, 1.0) * ((1.0 - t) ** 4.2)
         out.append((body * 0.65 + sub * 0.45 + crack * 0.65) * 0.95)
     write_wav(os.path.join(ASSETS, "sfx", "hit_heavy.wav"), out)
-    # Keep hit.wav alias synced
-    write_wav(os.path.join(ASSETS, "sfx", "hit.wav"), out)
 
     # 4. block.wav (tight metallic/wood guard clack)
     n = int(SR * 0.10)

@@ -37,6 +37,7 @@ enum AudioEventBit : uint16_t {
     kSfxKnockdown = 1u << 7,
     kSfxDizzy     = 1u << 8,
     kSfxFight     = 1u << 9,
+    kSfxHitMed    = 1u << 10,
 };
 
 enum class RoundPhase : uint8_t {
