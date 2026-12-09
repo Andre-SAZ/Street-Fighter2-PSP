@@ -23,21 +23,21 @@ PAL_RYU_SKIN = 0x0FC160
 PAL_RYU_GI   = 0x0FF520
 PAL_KEN_BASE = 0x0FC2E0
 
-# All 12 fighters' verified DMA (Bank 0x04) & OAM (Bank 0x0E..0x0F) tables + Classic P1 palettes
+# All 12 fighters' verified DMA (Bank 0x04), OAM (Bank 0x0E..0x0F), and EXACT In-Game P1 Palettes (Bank 0x0F).
 # Note: Capcom's internal ROM order for the 4 bosses uses Japanese names (8=Bison, 9=Sagat, 10=Balrog, 11=Vega).
 FIGHTERS = {
-    "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC160},
-    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC1C0},
+    "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC5E0},
+    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC680},
     "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC220},
-    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC280},
-    "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC2E0},
-    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC340},
-    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC3A0},
-    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC400},
-    "bison":   {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC440},
-    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FC4C0},
-    "balrog":  {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FC500},
-    "vega":    {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FC580},
+    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC780},
+    "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC800},
+    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC880},
+    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC900},
+    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC980},
+    "bison":   {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC9E0},
+    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FCBA0},
+    "balrog":  {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FCC20},
+    "vega":    {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FCCA0},
 }
 
 # 16-frame Shoto mapping (4x4 grid of 128x128 = 512x512):
@@ -91,32 +91,6 @@ def scale_bgr555(w: int, factor: float) -> int:
 
 
 def build_palette(rom: bytes, name: str) -> list[tuple[int, int, int, int]]:
-    if name == "ryu":
-        w_skin = struct.unpack_from("<16H", rom, PAL_RYU_SKIN)
-        w_gi = struct.unpack_from("<16H", rom, PAL_RYU_GI)
-        words = [
-            0x0000,
-            w_skin[1], w_skin[2], w_skin[3], w_skin[4], w_skin[5], w_skin[6],
-            w_skin[12],
-            w_gi[8], w_gi[9], w_gi[10], w_gi[11], w_gi[12], w_gi[13],
-            w_skin[13],
-            0x0842,
-        ]
-        return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
-
-    if name == "ken":
-        w_ken = struct.unpack_from("<16H", rom, PAL_KEN_BASE)
-        gi0, gi1, gi2, gi3 = w_ken[7], w_ken[8], w_ken[9], w_ken[10]
-        words = [
-            0x0000,
-            w_ken[1], w_ken[2], w_ken[3], w_ken[4], w_ken[5], w_ken[6],
-            w_ken[13],
-            gi0, gi1, gi2, gi3, scale_bgr555(gi3, 0.72), scale_bgr555(gi3, 0.45),
-            w_ken[14],
-            0x0842,
-        ]
-        return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
-
     words = struct.unpack_from("<16H", rom, FIGHTERS[name]["pal"])
     return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
 
