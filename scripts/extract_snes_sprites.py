@@ -45,7 +45,8 @@ FIGHTERS = {
 #  4: Crouch, 5: Jump, 6: StandPunch startup, 7: StandPunch active,
 #  8: CrouchKick active, 9: Hadouken, 10: Blockstun, 11: Hitstun,
 # 12: Knockdown, 13: StandKick / JumpKick, 14: Shoryuken, 15: Tatsumaki
-SHOTO_FRAME_MAP = [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94]
+SHOTO_FRAME_MAP  = [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94]
+CHUNLI_FRAME_MAP = [0, 1, 3, 4, 10, 9, 25, 26, 102, 28, 52, 56, 66, 16, 18, 19]
 
 CELL_SIZE = 128
 SHEET_COLS = 4
@@ -184,7 +185,12 @@ def render_snes_frame(
 def extract_fighter_sheet(rom: bytes, name: str, out_path: str) -> None:
     info = FIGHTERS[name]
     pal = build_palette(rom, name)
-    frame_map = SHOTO_FRAME_MAP if name in ("ryu", "ken") else list(range(16))
+    if name in ("ryu", "ken"):
+        frame_map = SHOTO_FRAME_MAP
+    elif name == "chunli":
+        frame_map = CHUNLI_FRAME_MAP
+    else:
+        frame_map = list(range(16))
 
     sheet_w = CELL_SIZE * SHEET_COLS
     sheet_h = CELL_SIZE * SHEET_COLS
