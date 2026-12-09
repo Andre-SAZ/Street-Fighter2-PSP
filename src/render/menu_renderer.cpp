@@ -171,40 +171,13 @@ void draw_mini_flag(SDL_Renderer* r, sf2::core::CharacterId id, int x, int y, in
     SDL_RenderDrawRect(r, &bg);
 }
 
-void draw_world_map(SDL_Renderer* r) {
-    // Classic SF2 Turbo royal blue ocean box
-    SDL_Rect ocean{52, 26, 376, 108};
-    SDL_SetRenderDrawColor(r, 14, 38, 128, 255);
-    SDL_RenderFillRect(r, &ocean);
-
-    // Subtle ocean latitude grid lines
-    SDL_SetRenderDrawColor(r, 24, 56, 152, 255);
-    for (int y = 40; y < 130; y += 16) {
-        SDL_RenderDrawLine(r, 52, y, 428, y);
-    }
-
-    // Stylized classic SF2 continents (olive green with dark coast border)
-    constexpr SDL_Rect kLandmasses[] = {
-        // North America
-        {72, 40, 82, 36}, {92, 76, 46, 16}, {122, 92, 20, 10},
-        // South America
-        {146, 98, 44, 24}, {154, 122, 24, 10},
-        // Europe & USSR
-        {214, 42, 48, 28}, {262, 34, 122, 34},
-        // Africa
-        {220, 74, 52, 44},
-        // Asia, India, SE Asia, Japan
-        {284, 68, 92, 30}, {310, 98, 28, 18}, {348, 96, 28, 16}, {392, 64, 18, 26},
-        // Australia
-        {376, 114, 34, 16}
-    };
-
-    for (const SDL_Rect& m : kLandmasses) {
-        SDL_Rect border{m.x - 1, m.y - 1, m.w + 2, m.h + 2};
-        SDL_SetRenderDrawColor(r, 12, 26, 76, 255);
-        SDL_RenderFillRect(r, &border);
-        SDL_SetRenderDrawColor(r, 112, 156, 72, 255);
-        SDL_RenderFillRect(r, &m);
+void draw_world_map(SDL_Renderer* r, SDL_Texture* map_tex) {
+    SDL_Rect ocean{44, 24, 392, 112};
+    if (map_tex) {
+        SDL_RenderCopy(r, map_tex, nullptr, &ocean);
+    } else {
+        SDL_SetRenderDrawColor(r, 14, 38, 128, 255);
+        SDL_RenderFillRect(r, &ocean);
     }
 
     // Draw all 12 fighter country flags on the map
@@ -214,8 +187,15 @@ void draw_world_map(SDL_Renderer* r) {
         draw_mini_flag(r, cid, prof.map_x - 7, prof.map_y - 5, 14, 10);
     }
 
-    SDL_SetRenderDrawColor(r, 95, 145, 235, 255);
+    SDL_SetRenderDrawColor(r, 110, 165, 255, 255);
     SDL_RenderDrawRect(r, &ocean);
+}
+
+void draw_portrait_cell(SDL_Renderer* r, SDL_Texture* atlas, int grid_idx, int x, int y, int w, int h, bool flip_left) {
+    if (!atlas || grid_idx < 0 || grid_idx >= 12) return;
+    SDL_Rect src{(grid_idx % 6) * 64, (grid_idx / 6) * 64, 64, 64};
+    SDL_Rect dst{x, y, w, h};
+    SDL_RenderCopyEx(r, atlas, &src, &dst, 0.0, nullptr, flip_left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void draw_fighter_preview(SDL_Renderer* r, SDL_Texture* sheet, int x, int y, int w, int h, bool flip_left) {
@@ -257,39 +237,28 @@ void draw_pixel_text(SDL_Renderer* r, const char* text, int x, int y, int scale)
 
 void render_title_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     int selected_item,
     int turbo_stars
 ) {
-    // Classic SF2 Turbo black arcade screen
-    SDL_SetRenderDrawColor(r, 6, 6, 12, 255);
+    // Authentic pure black SF2 Turbo SNES title screen
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
 
-    // Subtle glowing crimson-blue accent band behind logo
-    for (int i = 0; i < 6; ++i) {
-        SDL_SetRenderDrawColor(r, static_cast<uint8_t>(22 + i * 6), 12, static_cast<uint8_t>(48 - i * 4), 255);
-        SDL_Rect band{24 + i * 8, 18 + i * 4, sf2::core::kViewportWidth - 48 - i * 16, 86 - i * 8};
-        SDL_RenderFillRect(r, &band);
+    // Giant slanted beveled STREET FIGHTER II TURBO arcade logo
+    if (menu.title_logo) {
+        SDL_Rect logo_dst{34, 8, 412, 116};
+        SDL_RenderCopy(r, menu.title_logo, nullptr, &logo_dst);
+    } else {
+        SDL_SetRenderDrawColor(r, 255, 224, 58, 255);
+        draw_centered_text(r, "STREET FIGHTER II TURBO", 42, 4);
     }
 
-    // Iconic STREET FIGHTER II beveled gold/red logo
-    SDL_SetRenderDrawColor(r, 120, 18, 14, 255);
-    draw_centered_text(r, "STREET FIGHTER II", 27, 5);
-    SDL_SetRenderDrawColor(r, 238, 112, 24, 255);
-    draw_centered_text(r, "STREET FIGHTER II", 25, 5);
-    SDL_SetRenderDrawColor(r, 255, 224, 58, 255);
-    draw_centered_text(r, "STREET FIGHTER II", 23, 5);
+    SDL_SetRenderDrawColor(r, 240, 244, 255, 255);
+    draw_centered_text(r, "HYPER FIGHTING", 122, 1);
 
-    // Iconic neon cyan/magenta TURBO emblem
-    SDL_SetRenderDrawColor(r, 185, 24, 145, 255);
-    draw_centered_text(r, "TURBO", 64, 5);
-    SDL_SetRenderDrawColor(r, 70, 238, 255, 255);
-    draw_centered_text(r, "TURBO", 61, 5);
-
-    SDL_SetRenderDrawColor(r, 235, 235, 248, 255);
-    draw_centered_text(r, "HYPER FIGHTING", 94, 2);
-
-    // Authentic SF2 Turbo SNES mode menu (+ World Tour 2D!)
+    // Authentic SF2 Turbo SNES mode menu
     const char* items[5] = {
         "NORMAL",
         "TURBO",
@@ -299,30 +268,28 @@ void render_title_screen(
     };
 
     for (int i = 0; i < 5; ++i) {
-        const int y = 118 + i * 21;
+        const int y = 138 + i * 20;
         const bool sel = (i == selected_item);
         if (sel) {
             SDL_SetRenderDrawColor(r, 255, 215, 42, 255);
             if ((frame / 10u) % 2u == 0) {
-                draw_pixel_text(r, ">", 138, y, 2);
+                draw_pixel_text(r, ">", 142, y, 2);
             }
         } else {
             SDL_SetRenderDrawColor(r, 185, 195, 220, 255);
         }
-        draw_pixel_text(r, items[i], 158, y, 2);
+        draw_pixel_text(r, items[i], 162, y, 2);
 
         if (i == 1) {
             for (int s = 0; s < 4; ++s) {
-                draw_star(r, 242 + s * 14, y, s < turbo_stars);
+                draw_star(r, 246 + s * 14, y, s < turbo_stars);
             }
         }
     }
 
-    // Bottom classic arcade footer
-    SDL_SetRenderDrawColor(r, 120, 145, 195, 255);
-    draw_centered_text(r, "X/START: OK   LEFT/RIGHT: TURBO STARS", 236, 1);
-    SDL_SetRenderDrawColor(r, 220, 195, 72, 255);
-    draw_centered_text(r, "SF2 TURBO NATIVE PSP ENGINE", 252, 1);
+    // Classic Capcom bottom footer
+    SDL_SetRenderDrawColor(r, 235, 205, 68, 255);
+    draw_centered_text(r, "CAPCOM 1992 1993  -  NATIVE PSP PORT", 252, 1);
 
     SDL_RenderPresent(r);
 }
@@ -387,6 +354,7 @@ void render_options_screen(
 
 void render_map_travel_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     sf2::core::CharacterId from_char,
     sf2::core::CharacterId to_char,
@@ -404,7 +372,7 @@ void render_map_travel_screen(
     SDL_SetRenderDrawColor(r, 255, 222, 48, 255);
     draw_centered_text(r, hdr, 7, 2);
 
-    draw_world_map(r);
+    draw_world_map(r, menu.world_map);
 
     // Dotted red flight path + animated airplane!
     const int steps = 14;
@@ -535,24 +503,22 @@ void render_ending_screen(
 
 void render_char_select_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     int p1_grid_idx,
     int p2_grid_idx,
     bool picking_p2,
-    bool vs_cpu,
-    SDL_Texture* p1_preview_sheet,
-    SDL_Texture* p2_preview_sheet
+    bool vs_cpu
 ) {
     // Signature SF2 Turbo royal blue screen
     SDL_SetRenderDrawColor(r, 16, 40, 136, 255);
     SDL_RenderClear(r);
 
-    // Header
     SDL_SetRenderDrawColor(r, 255, 222, 48, 255);
-    draw_centered_text(r, "PLAYER SELECT", 7, 2);
+    draw_centered_text(r, "PLAYER SELECT", 6, 2);
 
-    // 1. Classic World Map in top half
-    draw_world_map(r);
+    // 1. Authentic pixel-art World Map in top half
+    draw_world_map(r, menu.world_map);
 
     const sf2::core::CharacterId p1_id = sf2::core::kSelectGridOrder[p1_grid_idx];
     const sf2::core::CharacterId p2_id = sf2::core::kSelectGridOrder[p2_grid_idx];
@@ -567,38 +533,38 @@ void render_char_select_screen(
         SDL_RenderDrawRect(r, &pin);
     }
 
-    // 2. Left P1 Portrait Panel
-    SDL_Rect p1_panel{10, 144, 102, 114};
+    // 2. Left 1P Giant Close-up Portrait Panel
+    SDL_Rect p1_panel{8, 144, 102, 118};
     SDL_SetRenderDrawColor(r, 10, 22, 72, 255);
     SDL_RenderFillRect(r, &p1_panel);
+    draw_portrait_cell(r, menu.select_portraits, p1_grid_idx, 11, 147, 96, 90, false);
+    draw_mini_flag(r, p1_id, 13, 149, 18, 12);
     SDL_SetRenderDrawColor(r, 70, 195, 255, 255);
     SDL_RenderDrawRect(r, &p1_panel);
-    draw_fighter_preview(r, p1_preview_sheet, 18, 148, 86, 86, false);
-    draw_mini_flag(r, p1_id, 14, 148, 16, 11);
     SDL_SetRenderDrawColor(r, 255, 228, 60, 255);
-    draw_pixel_text(r, p1_prof.name, 16, 238, 2);
-    SDL_SetRenderDrawColor(r, 160, 200, 245, 255);
-    draw_pixel_text(r, p1_prof.country, 16, 250, 1);
+    draw_pixel_text(r, p1_prof.name, 14, 240, 2);
+    SDL_SetRenderDrawColor(r, 165, 205, 248, 255);
+    draw_pixel_text(r, p1_prof.country, 14, 253, 1);
 
-    // 3. Right P2/CPU Portrait Panel
-    SDL_Rect p2_panel{sf2::core::kViewportWidth - 112, 144, 102, 114};
+    // 3. Right 2P/CPU Giant Close-up Portrait Panel
+    SDL_Rect p2_panel{sf2::core::kViewportWidth - 110, 144, 102, 118};
     SDL_SetRenderDrawColor(r, 10, 22, 72, 255);
     SDL_RenderFillRect(r, &p2_panel);
+    draw_portrait_cell(r, menu.select_portraits, p2_grid_idx, sf2::core::kViewportWidth - 107, 147, 96, 90, true);
+    draw_mini_flag(r, p2_id, sf2::core::kViewportWidth - 31, 149, 18, 12);
     SDL_SetRenderDrawColor(r, 255, 75, 75, 255);
     SDL_RenderDrawRect(r, &p2_panel);
-    draw_fighter_preview(r, p2_preview_sheet, sf2::core::kViewportWidth - 104, 148, 86, 86, true);
-    draw_mini_flag(r, p2_id, sf2::core::kViewportWidth - 30, 148, 16, 11);
     SDL_SetRenderDrawColor(r, 255, 228, 60, 255);
     const int p2nw = measure_pixel_text(p2_prof.name, 2);
-    draw_pixel_text(r, p2_prof.name, sf2::core::kViewportWidth - 16 - p2nw, 238, 2);
+    draw_pixel_text(r, p2_prof.name, sf2::core::kViewportWidth - 14 - p2nw, 240, 2);
     SDL_SetRenderDrawColor(r, 245, 175, 175, 255);
     const int p2cw = measure_pixel_text(p2_prof.country, 1);
-    draw_pixel_text(r, p2_prof.country, sf2::core::kViewportWidth - 16 - p2cw, 250, 1);
+    draw_pixel_text(r, p2_prof.country, sf2::core::kViewportWidth - 14 - p2cw, 253, 1);
 
-    // 4. Center Iconic 2x6 Fighter Grid (12 fighters!)
-    constexpr int kCellW = 36;
-    constexpr int kCellH = 48;
-    constexpr int kGapX = 4;
+    // 4. Center Iconic 2x6 REAL SNES Portrait Grid (12 fighters!)
+    constexpr int kCellW = 38;
+    constexpr int kCellH = 50;
+    constexpr int kGapX = 3;
     constexpr int kGapY = 6;
     constexpr int kGridW = 6 * kCellW + 5 * kGapX;
     constexpr int kGridX = (sf2::core::kViewportWidth - kGridW) / 2;
@@ -609,46 +575,28 @@ void render_char_select_screen(
         const int row = idx / 6;
         const int x = kGridX + col * (kCellW + kGapX);
         const int y = kGridY + row * (kCellH + kGapY);
-        const sf2::core::CharacterId cid = sf2::core::kSelectGridOrder[idx];
-        const sf2::core::FighterProfile& prof = sf2::core::get_fighter_profile(cid);
 
         SDL_Rect cell{x, y, kCellW, kCellH};
-        SDL_SetRenderDrawColor(r, 18, 26, 56, 255);
-        SDL_RenderFillRect(r, &cell);
+        draw_portrait_cell(r, menu.select_portraits, idx, x + 1, y + 1, kCellW - 2, kCellH - 2, false);
 
-        // Distinct fighter color swatch + flag + short name
-        SDL_Rect swatch{x + 3, y + 3, kCellW - 6, 26};
-        SDL_SetRenderDrawColor(r, prof.color_r, prof.color_g, prof.color_b, 255);
-        SDL_RenderFillRect(r, &swatch);
-        draw_mini_flag(r, cid, x + 5, y + 5, 12, 8);
-
-        // Short 4-char label
-        char short_name[5] = {};
-        for (int c = 0; c < 4 && prof.name[c] != '\0'; ++c) {
-            short_name[c] = prof.name[c];
-        }
-        SDL_SetRenderDrawColor(r, 240, 244, 255, 255);
-        const int sw = measure_pixel_text(short_name, 1);
-        draw_pixel_text(r, short_name, x + (kCellW - sw) / 2, y + 35, 1);
-
-        SDL_SetRenderDrawColor(r, 92, 118, 178, 255);
+        SDL_SetRenderDrawColor(r, 110, 145, 215, 255);
         SDL_RenderDrawRect(r, &cell);
 
-        // P1 cursor (bright blue)
+        // 1P cursor (classic glowing cyan/blue double bevel)
         if (idx == p1_grid_idx) {
-            const bool blink = !picking_p2 && ((frame / 8u) % 2u == 0);
-            SDL_SetRenderDrawColor(r, blink ? 160 : 60, blink ? 235 : 190, 255, 255);
+            const bool blink = !picking_p2 && ((frame / 7u) % 2u == 0);
+            SDL_SetRenderDrawColor(r, blink ? 220 : 60, blink ? 250 : 210, 255, 255);
             SDL_Rect b1{x - 2, y - 2, kCellW + 4, kCellH + 4};
             SDL_RenderDrawRect(r, &b1);
             SDL_Rect b2{x - 1, y - 1, kCellW + 2, kCellH + 2};
             SDL_RenderDrawRect(r, &b2);
-            draw_pixel_text(r, "1P", x + 2, y - 9, 1);
+            draw_pixel_text(r, "1P", x + 2, y - 8, 1);
         }
 
-        // P2 / CPU cursor (bright red)
+        // 2P / CPU cursor (classic glowing red double bevel)
         if (idx == p2_grid_idx) {
-            const bool blink = picking_p2 && ((frame / 8u) % 2u == 0);
-            SDL_SetRenderDrawColor(r, 255, blink ? 140 : 62, blink ? 140 : 62, 255);
+            const bool blink = picking_p2 && ((frame / 7u) % 2u == 0);
+            SDL_SetRenderDrawColor(r, 255, blink ? 175 : 58, blink ? 160 : 58, 255);
             SDL_Rect b1{x - 3, y - 3, kCellW + 6, kCellH + 6};
             SDL_RenderDrawRect(r, &b1);
             draw_pixel_text(r, vs_cpu ? "CPU" : "2P", x + kCellW - 14, y + kCellH + 2, 1);
@@ -660,30 +608,36 @@ void render_char_select_screen(
 
 void render_vs_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
-    sf2::core::CharacterId p1_char,
-    sf2::core::CharacterId p2_char,
+    int p1_grid_idx,
+    int p2_grid_idx,
     int arcade_stage,
-    bool vs_cpu,
-    SDL_Texture* p1_sheet,
-    SDL_Texture* p2_sheet
+    bool vs_cpu
 ) {
-    // Classic dark blue VS screen with dynamic horizontal energy lines
     SDL_SetRenderDrawColor(r, 10, 18, 62, 255);
     SDL_RenderClear(r);
 
-    for (int i = 0; i < 12; ++i) {
-        const int y = static_cast<int>(((i * 23 + frame * 3) % sf2::core::kViewportHeight));
-        SDL_SetRenderDrawColor(r, 24, 52, 140, 180);
+    for (int i = 0; i < 14; ++i) {
+        const int y = static_cast<int>(((i * 21 + frame * 4) % sf2::core::kViewportHeight));
+        SDL_SetRenderDrawColor(r, 28, 64, 165, 200);
         SDL_RenderDrawLine(r, 0, y, sf2::core::kViewportWidth, y);
     }
 
+    const sf2::core::CharacterId p1_char = sf2::core::kSelectGridOrder[p1_grid_idx];
+    const sf2::core::CharacterId p2_char = sf2::core::kSelectGridOrder[p2_grid_idx];
     const sf2::core::FighterProfile& p1 = sf2::core::get_fighter_profile(p1_char);
     const sf2::core::FighterProfile& p2 = sf2::core::get_fighter_profile(p2_char);
 
-    // Large P1 & P2 fighter sprites facing each other
-    draw_fighter_preview(r, p1_sheet, 26, 44, 150, 150, false);
-    draw_fighter_preview(r, p2_sheet, sf2::core::kViewportWidth - 176, 44, 150, 150, true);
+    // Giant framed close-up portraits facing each other!
+    SDL_Rect f1{22, 34, 152, 152};
+    SDL_Rect f2{sf2::core::kViewportWidth - 174, 34, 152, 152};
+    draw_portrait_cell(r, menu.select_portraits, p1_grid_idx, f1.x, f1.y, f1.w, f1.h, false);
+    draw_portrait_cell(r, menu.select_portraits, p2_grid_idx, f2.x, f2.y, f2.w, f2.h, true);
+    SDL_SetRenderDrawColor(r, 95, 210, 255, 255);
+    SDL_RenderDrawRect(r, &f1);
+    SDL_SetRenderDrawColor(r, 255, 85, 85, 255);
+    SDL_RenderDrawRect(r, &f2);
 
     // Giant beveled VS emblem
     SDL_SetRenderDrawColor(r, 130, 22, 18, 255);
@@ -692,15 +646,14 @@ void render_vs_screen(
     draw_centered_text(r, "VS", 95, 7);
 
     // Names & flags
-    draw_mini_flag(r, p1_char, 28, 206, 22, 14);
+    draw_mini_flag(r, p1_char, 24, 200, 22, 14);
     SDL_SetRenderDrawColor(r, 255, 240, 110, 255);
-    draw_pixel_text(r, p1.name, 56, 206, 3);
+    draw_pixel_text(r, p1.name, 52, 200, 3);
 
     const int p2w = measure_pixel_text(p2.name, 3);
-    draw_pixel_text(r, p2.name, sf2::core::kViewportWidth - 56 - p2w, 206, 3);
-    draw_mini_flag(r, p2_char, sf2::core::kViewportWidth - 50, 206, 22, 14);
+    draw_pixel_text(r, p2.name, sf2::core::kViewportWidth - 52 - p2w, 200, 3);
+    draw_mini_flag(r, p2_char, sf2::core::kViewportWidth - 46, 200, 22, 14);
 
-    // Stage banner
     char stage_buf[32] = {};
     if (vs_cpu && arcade_stage > 0) {
         std::snprintf(stage_buf, sizeof(stage_buf), "STAGE %d  -  %s", arcade_stage, p2.country);
@@ -708,7 +661,7 @@ void render_vs_screen(
         std::snprintf(stage_buf, sizeof(stage_buf), "VERSUS BATTLE");
     }
     SDL_SetRenderDrawColor(r, 140, 225, 255, 255);
-    draw_centered_text(r, stage_buf, 244, 2);
+    draw_centered_text(r, stage_buf, 242, 2);
 
     SDL_RenderPresent(r);
 }

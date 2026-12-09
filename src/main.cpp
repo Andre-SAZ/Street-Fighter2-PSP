@@ -70,6 +70,9 @@ int main(int argc, char* argv[]) {
     sf2::platform::audio_init(audio);
     sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
 
+    sf2::render::MenuAssets menu_assets;
+    sf2::render::assets_load_menu(menu_assets, video.renderer);
+
     sf2::render::MatchAssets assets;
     bool has_sprites = false;
 
@@ -98,8 +101,6 @@ int main(int argc, char* argv[]) {
     int p1_grid = 0;
     int p2_grid = 6;
     sf2::core::CharacterId travel_from = sf2::core::CharacterId::Ryu;
-    int loaded_preview_p1 = -1;
-    int loaded_preview_p2 = -1;
     bool picking_p2 = false;
     bool show_hitboxes = false;
 
@@ -107,23 +108,6 @@ int main(int argc, char* argv[]) {
     uint32_t map_timer = 0;
     uint32_t vs_timer = 0;
     uint32_t continue_timer = 0;
-
-    auto sync_char_select_previews = [&]() {
-        if (loaded_preview_p1 != p1_grid) {
-            const auto cid = sf2::core::kSelectGridOrder[p1_grid];
-            sf2::render::assets_load_fighter_slot(
-                assets, video.renderer, 0, sf2::core::get_fighter_profile(cid).sheet_path
-            );
-            loaded_preview_p1 = p1_grid;
-        }
-        if (loaded_preview_p2 != p2_grid) {
-            const auto cid = sf2::core::kSelectGridOrder[p2_grid];
-            sf2::render::assets_load_fighter_slot(
-                assets, video.renderer, 1, sf2::core::get_fighter_profile(cid).sheet_path
-            );
-            loaded_preview_p2 = p2_grid;
-        }
-    };
 
     auto load_match_assets = [&](sf2::core::CharacterId p1_id, sf2::core::CharacterId p2_id) {
         const auto& p1_prof = sf2::core::get_fighter_profile(p1_id);
@@ -136,8 +120,6 @@ int main(int argc, char* argv[]) {
             assets, video.renderer, stage,
             p1_prof.sheet_path, p2_prof.sheet_path
         );
-        loaded_preview_p1 = -1;
-        loaded_preview_p2 = -1;
     };
 
     auto enter_vs_screen = [&]() {
@@ -217,7 +199,7 @@ int main(int argc, char* argv[]) {
             }
             accumulator = 0;
             ++ui_frame;
-            sf2::render::render_title_screen(video.renderer, ui_frame, title_cursor, turbo_stars);
+            sf2::render::render_title_screen(video.renderer, menu_assets, ui_frame, title_cursor, turbo_stars);
             continue;
         }
 
@@ -316,12 +298,10 @@ int main(int argc, char* argv[]) {
                 }
             }
 
-            sync_char_select_previews();
             accumulator = 0;
             ++ui_frame;
             sf2::render::render_char_select_screen(
-                video.renderer, ui_frame, p1_grid, p2_grid, picking_p2, vs_cpu,
-                assets.fighters[0], assets.fighters[1]
+                video.renderer, menu_assets, ui_frame, p1_grid, p2_grid, picking_p2, vs_cpu
             );
             continue;
         }
@@ -338,7 +318,7 @@ int main(int argc, char* argv[]) {
             ++ui_frame;
             const int pct = static_cast<int>(((95u - map_timer) * 100u) / 95u);
             sf2::render::render_map_travel_screen(
-                video.renderer, ui_frame, travel_from,
+                video.renderer, menu_assets, ui_frame, travel_from,
                 sf2::core::kSelectGridOrder[p2_grid], arcade_stage, pct
             );
             continue;
@@ -355,11 +335,8 @@ int main(int argc, char* argv[]) {
             accumulator = 0;
             ++ui_frame;
             sf2::render::render_vs_screen(
-                video.renderer, ui_frame,
-                sf2::core::kSelectGridOrder[p1_grid],
-                sf2::core::kSelectGridOrder[p2_grid],
-                arcade_stage, vs_cpu,
-                assets.fighters[0], assets.fighters[1]
+                video.renderer, menu_assets, ui_frame,
+                p1_grid, p2_grid, arcade_stage, vs_cpu
             );
             continue;
         }
@@ -499,6 +476,7 @@ int main(int argc, char* argv[]) {
 
     sf2::platform::input_shutdown(input);
     sf2::render::assets_unload_match(assets);
+    sf2::render::assets_unload_menu(menu_assets);
     sf2::platform::audio_shutdown(audio);
     sf2::platform::video_shutdown(video);
     return 0;

@@ -2,6 +2,7 @@
 
 #include "core/fighter_def.h"
 #include "platform/input_psp.h"
+#include "render/asset_manager.h"
 
 #include <SDL2/SDL.h>
 #include <cstdint>
@@ -13,6 +14,7 @@ int measure_pixel_text(const char* text, int scale);
 
 void render_title_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     int selected_item,
     int turbo_stars
@@ -29,6 +31,7 @@ void render_options_screen(
 
 void render_map_travel_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     sf2::core::CharacterId from_char,
     sf2::core::CharacterId to_char,
@@ -55,24 +58,22 @@ void render_ending_screen(
 
 void render_char_select_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
     int p1_grid_idx,
     int p2_grid_idx,
     bool picking_p2,
-    bool vs_cpu,
-    SDL_Texture* p1_preview_sheet,
-    SDL_Texture* p2_preview_sheet
+    bool vs_cpu
 );
 
 void render_vs_screen(
     SDL_Renderer* r,
+    const MenuAssets& menu,
     uint32_t frame,
-    sf2::core::CharacterId p1_char,
-    sf2::core::CharacterId p2_char,
+    int p1_grid_idx,
+    int p2_grid_idx,
     int arcade_stage,
-    bool vs_cpu,
-    SDL_Texture* p1_sheet,
-    SDL_Texture* p2_sheet
+    bool vs_cpu
 );
 
 void render_continue_screen(

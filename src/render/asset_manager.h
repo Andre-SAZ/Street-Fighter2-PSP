@@ -4,6 +4,16 @@
 
 namespace sf2::render {
 
+struct MenuAssets {
+    SDL_Texture* title_logo = nullptr;
+    SDL_Texture* world_map = nullptr;
+    SDL_Texture* select_portraits = nullptr;
+    bool img_initialized = false;
+};
+
+bool assets_load_menu(MenuAssets& menu, SDL_Renderer* renderer);
+void assets_unload_menu(MenuAssets& menu);
+
 // Holds ONLY the active match assets (2 fighters + 1 stage + shared FX)
 // to stay well within the PSP-1000 32 MB RAM budget.
 struct MatchAssets {

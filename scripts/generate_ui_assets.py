@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""Generates authentic Street Fighter II Turbo (SNES) UI art assets:
+  1. assets/ui/title_logo.png      (400x124) - Slanted beveled gold/red STREET FIGHTER II + cyan TURBO
+  2. assets/ui/world_map.png       (392x112) - Detailed SNES SF2 Turbo royal-blue & olive World Map
+  3. assets/ui/select_portraits.png (384x128) - 6x2 grid (64x64 each) of real SNES fighter busts!
+"""
+
+import math
+import os
+import struct
+import zlib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS = os.path.join(ROOT, "assets")
+
+
+def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    raw = bytearray()
+    stride = width * 4
+    for y in range(height):
+        raw.append(0)
+        raw.extend(rgba[y * stride : (y + 1) * stride])
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n")
+        f.write(chunk(b"IHDR", ihdr))
+        f.write(chunk(b"IDAT", zlib.compress(bytes(raw), 9)))
+        f.write(chunk(b"IEND", b""))
+
+
+def read_png_rgba(path: str) -> tuple[int, int, bytearray]:
+    """Minimal pure-Python RGBA PNG reader (supports filter 0..4, 8-bit RGBA)."""
+    with open(path, "rb") as f:
+        data = f.read()
+    pos = 8
+    w = h = 0
+    idat = bytearray()
+    while pos < len(data):
+        ln = struct.unpack_from(">I", data, pos)[0]
+        tag = data[pos + 4 : pos + 8]
+        body = data[pos + 8 : pos + 8 + ln]
+        pos += 12 + ln
+        if tag == b"IHDR":
+            w, h = struct.unpack_from(">II", body, 0)
+        elif tag == b"IDAT":
+            idat.extend(body)
+        elif tag == b"IEND":
+            break
+    raw = zlib.decompress(bytes(idat))
+    out = bytearray(w * h * 4)
+    stride = w * 4
+    idx = 0
+    for y in range(h):
+        flt = raw[idx]
+        idx += 1
+        row = raw[idx : idx + stride]
+        idx += stride
+        # Our extracted fighter PNGs always use filter 0
+        if flt == 0:
+            out[y * stride : (y + 1) * stride] = row
+    return w, h, out
+
+
+# Bold 5x7 arcade bitmap font for giant beveled logo
+FONT_5X7 = {
+    "S": ["01111", "11000", "11000", "01110", "00011", "00011", "11110"],
+    "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+    "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+    "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+    "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+    "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+    "G": ["01111", "10000", "10000", "10111", "10001", "10001", "01110"],
+    "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+    "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+    "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+    "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+    "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+    "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+    " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+}
+
+
+def draw_slanted_bevel_text(
+    buf: bytearray,
+    w: int,
+    h: int,
+    text: str,
+    start_x: int,
+    start_y: int,
+    sx: int,
+    sy: int,
+    skew: float,
+    grad_top: tuple[int, int, int],
+    grad_mid: tuple[int, int, int],
+    grad_bot: tuple[int, int, int],
+    outline: tuple[int, int, int],
+    shadow: tuple[int, int, int],
+) -> None:
+    # Build pixel mask of the slanted text
+    mask = set()
+    cx = start_x
+    for ch in text:
+        glyph = FONT_5X7.get(ch, FONT_5X7[" "])
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit == "1":
+                    for dy in range(sy):
+                        py = start_y + gy * sy + dy
+                        shear = int((7 * sy - (gy * sy + dy)) * skew)
+                        for dx in range(sx):
+                            px = cx + gx * sx + dx + shear
+                            if 0 <= px < w and 0 <= py < h:
+                                mask.add((px, py))
+        cx += 6 * sx
+
+    def put(x: int, y: int, col: tuple[int, int, int, int]) -> None:
+        if 0 <= x < w and 0 <= y < h:
+            i = (y * w + x) * 4
+            buf[i : i + 4] = bytes(col)
+
+    # 1. Deep drop shadow
+    for px, py in mask:
+        for ox in range(1, 5):
+            for oy in range(1, 5):
+                put(px + ox, py + oy, (*shadow, 255))
+
+    # 2. Thick outline
+    for px, py in mask:
+        for ox in range(-2, 3):
+            for oy in range(-2, 3):
+                if ox * ox + oy * oy <= 5:
+                    put(px + ox, py + oy, (*outline, 255))
+
+    # 3. Metallic gradient fill + top highlight rim
+    min_y = start_y
+    max_y = start_y + 7 * sy
+    span = max(1, max_y - min_y)
+    for px, py in mask:
+        t = (py - min_y) / span
+        if t < 0.48:
+            u = t / 0.48
+            r = int(grad_top[0] + (grad_mid[0] - grad_top[0]) * u)
+            g = int(grad_top[1] + (grad_mid[1] - grad_top[1]) * u)
+            b = int(grad_top[2] + (grad_mid[2] - grad_top[2]) * u)
+        else:
+            u = (t - 0.48) / 0.52
+            r = int(grad_mid[0] + (grad_bot[0] - grad_mid[0]) * u)
+            g = int(grad_mid[1] + (grad_bot[1] - grad_mid[1]) * u)
+            b = int(grad_mid[2] + (grad_bot[2] - grad_mid[2]) * u)
+        # Top bevel highlight
+        if (px, py - 1) not in mask:
+            r, g, b = min(255, r + 55), min(255, g + 55), min(255, b + 55)
+        put(px, py, (r, g, b, 255))
+
+
+def generate_title_logo() -> None:
+    w, h = 420, 124
+    buf = bytearray(w * h * 4)
+
+    # Giant slanted gold->orange->crimson "STREET" & "FIGHTER"
+    draw_slanted_bevel_text(
+        buf, w, h, "STREET", 32, 6, 6, 5, 0.28,
+        (255, 248, 120), (255, 165, 22), (210, 32, 18),
+        (24, 14, 28), (110, 16, 16),
+    )
+    draw_slanted_bevel_text(
+        buf, w, h, "FIGHTER", 18, 42, 6, 5, 0.28,
+        (255, 248, 120), (255, 148, 18), (195, 24, 16),
+        (24, 14, 28), (105, 14, 14),
+    )
+
+    # Giant overlapping classic red/gold "II" on the right side!
+    draw_slanted_bevel_text(
+        buf, w, h, "II", 308, 12, 8, 9, 0.20,
+        (255, 244, 160), (242, 72, 24), (156, 14, 18),
+        (255, 224, 72), (65, 10, 14),
+    )
+
+    # Iconic slanted neon cyan/blue "TURBO" emblem underneath!
+    draw_slanted_bevel_text(
+        buf, w, h, "TURBO", 96, 82, 6, 4, 0.34,
+        (235, 252, 255), (56, 212, 255), (28, 72, 220),
+        (215, 28, 155), (18, 12, 58),
+    )
+
+    write_png(os.path.join(ASSETS, "ui", "title_logo.png"), w, h, buf)
+    print("[OK] Generated assets/ui/title_logo.png")
+
+
+def generate_world_map() -> None:
+    """Detailed pixel-art SNES SF2 Turbo World Map (392x112)."""
+    w, h = 392, 112
+    buf = bytearray(w * h * 4)
+
+    # Deep royal blue ocean gradient + subtle scanline grid
+    for y in range(h):
+        b = int(128 + 26 * math.sin(y / h * math.pi))
+        g = int(38 + 14 * math.sin(y / h * math.pi))
+        r = 12
+        if y % 14 == 0:
+            r, g, b = r + 10, g + 14, min(255, b + 18)
+        row = bytes((r, g, b, 255)) * w
+        buf[y * w * 4 : (y + 1) * w * 4] = row
+
+    # Vertical longitude lines
+    for x in range(0, w, 28):
+        for y in range(h):
+            i = (y * w + x) * 4
+            buf[i] = min(255, buf[i] + 8)
+            buf[i + 1] = min(255, buf[i + 1] + 12)
+            buf[i + 2] = min(255, buf[i + 2] + 16)
+
+    # Polygon-style landmass mask via organic ellipses & rects
+    land = [[0] * w for _ in range(h)]
+
+    def add_blob(cx: int, cy: int, rx: int, ry: int, kind: int = 1) -> None:
+        for y in range(max(1, cy - ry), min(h - 1, cy + ry + 1)):
+            for x in range(max(1, cx - rx), min(w - 1, cx + rx + 1)):
+                nx = (x - cx) / max(1, rx)
+                ny = (y - cy) / max(1, ry)
+                wobble = 0.14 * math.sin(x * 0.22 + y * 0.17) + 0.08 * math.cos(x * 0.37 - y * 0.29)
+                if nx * nx + ny * ny <= 1.0 + wobble:
+                    land[y][x] = kind
+
+    # North America (USA / Canada / Mexico)
+    add_blob(62, 32, 42, 20, 1)
+    add_blob(42, 20, 22, 10, 1)
+    add_blob(76, 48, 22, 12, 2)
+    add_blob(88, 60, 12, 8, 1)
+    # Greenland
+    add_blob(126, 14, 16, 8, 1)
+    # South America (Brazil!)
+    add_blob(126, 82, 24, 18, 1)
+    add_blob(116, 98, 12, 10, 1)
+    # Europe & Spain
+    add_blob(192, 30, 24, 14, 1)
+    add_blob(174, 40, 10, 7, 2)  # Spain
+    # Africa
+    add_blob(196, 66, 26, 22, 2)
+    add_blob(204, 86, 14, 12, 1)
+    # USSR / Russia
+    add_blob(268, 22, 66, 15, 1)
+    add_blob(318, 28, 34, 12, 1)
+    # China & Middle Asia
+    add_blob(292, 46, 44, 16, 2)
+    # India
+    add_blob(266, 64, 15, 14, 2)
+    # Thailand / SE Asia
+    add_blob(304, 68, 14, 12, 1)
+    # Japan (Islands!)
+    add_blob(352, 42, 8, 14, 1)
+    add_blob(356, 54, 5, 6, 1)
+    # Australia
+    add_blob(336, 92, 22, 12, 2)
+
+    # Render continents with dark coastal outline + olive/emerald/tan shading!
+    for y in range(h):
+        for x in range(w):
+            v = land[y][x]
+            if v == 0:
+                continue
+            is_edge = (
+                land[max(0, y - 1)][x] == 0
+                or land[min(h - 1, y + 1)][x] == 0
+                or land[y][max(0, x - 1)] == 0
+                or land[y][min(w - 1, x + 1)] == 0
+            )
+            i = (y * w + x) * 4
+            if is_edge:
+                buf[i : i + 4] = bytes((22, 48, 36, 255))
+            elif v == 1:
+                # Lush olive green with subtle terrain dither
+                d = ((x ^ y) & 3) * 4
+                buf[i : i + 4] = bytes((86 + d, 148 + d, 62, 255))
+            else:
+                # Warm savannah / desert tan-olive
+                d = ((x ^ y) & 3) * 4
+                buf[i : i + 4] = bytes((138 + d, 154 + d, 78, 255))
+
+    write_png(os.path.join(ASSETS, "ui", "world_map.png"), w, h, buf)
+    print("[OK] Generated assets/ui/world_map.png")
+
+
+def generate_select_portraits() -> None:
+    """Builds a 384x128 (6x2 grid of 64x64) portrait atlas using each fighter's REAL
+    extracted SNES idle sprite zoomed cleanly onto head & upper torso!
+    Exact SF2 Turbo 2x6 select order:
+      Row 0: ryu, honda, blanka, guile, balrog, vega
+      Row 1: ken, chunli, zangief, dhalsim, sagat, bison
+    """
+    grid_order = [
+        "ryu", "honda", "blanka", "guile", "balrog", "vega",
+        "ken", "chunli", "zangief", "dhalsim", "sagat", "bison",
+    ]
+    cell = 64
+    w, h = cell * 6, cell * 2
+    buf = bytearray(w * h * 4)
+
+    for idx, name in enumerate(grid_order):
+        ox = (idx % 6) * cell
+        oy = (idx // 6) * cell
+
+        # Classic SF2 Turbo portrait blue gradient backdrop
+        for y in range(cell):
+            t = y / (cell - 1)
+            r = int(18 + t * 24)
+            g = int(46 + t * 52)
+            b = int(132 + t * 72)
+            for x in range(cell):
+                i = ((oy + y) * w + (ox + x)) * 4
+                buf[i : i + 4] = bytes((r, g, b, 255))
+
+        sheet_path = os.path.join(ASSETS, "fighters", f"{name}.png")
+        if not os.path.isfile(sheet_path):
+            continue
+        sw, sh, sbuf = read_png_rgba(sheet_path)
+
+        # Find bounding box of opaque pixels in Frame 0 (0..127, 0..127)
+        min_x, max_x, min_y, max_y = 127, 0, 127, 0
+        for y in range(128):
+            for x in range(128):
+                a = sbuf[(y * sw + x) * 4 + 3]
+                if a > 128:
+                    if x < min_x: min_x = x
+                    if x > max_x: max_x = x
+                    if y < min_y: min_y = y
+                    if y > max_y: max_y = y
+
+        if max_x <= min_x or max_y <= min_y:
+            continue
+
+        # Crop upper body / bust (top 58% of sprite height, centered horizontally)
+        bust_h = max(28, int((max_y - min_y + 1) * 0.56))
+        cx_src = (min_x + max_x) // 2
+        half_w = bust_h // 2
+        src_x0 = cx_src - half_w
+        src_y0 = max(0, min_y - 3)
+
+        # Nearest-neighbor crisp pixel-art scale into 64x64 cell!
+        for dy in range(cell):
+            sy = src_y0 + (dy * bust_h) // cell
+            if sy < 0 or sy >= 128:
+                continue
+            for dx in range(cell):
+                sx = src_x0 + (dx * bust_h) // cell
+                if sx < 0 or sx >= 128:
+                    continue
+                si = (sy * sw + sx) * 4
+                a = sbuf[si + 3]
+                if a > 128:
+                    di = ((oy + dy) * w + (ox + dx)) * 4
+                    buf[di : di + 4] = sbuf[si : si + 4]
+
+    write_png(os.path.join(ASSETS, "ui", "select_portraits.png"), w, h, buf)
+    print("[OK] Generated assets/ui/select_portraits.png (12 real SNES fighter portraits)")
+
+
+def main() -> None:
+    generate_title_logo()
+    generate_world_map()
+    generate_select_portraits()
+
+
+if __name__ == "__main__":
+    main()

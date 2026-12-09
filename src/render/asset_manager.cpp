@@ -21,6 +21,32 @@ SDL_Texture* load_png_texture(SDL_Renderer* renderer, const char* path) {
 
 }  // namespace
 
+bool assets_load_menu(MenuAssets& menu, SDL_Renderer* renderer) {
+    if (!menu.img_initialized) {
+        if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) == 0) {
+            return false;
+        }
+        menu.img_initialized = true;
+    }
+    menu.title_logo       = load_png_texture(renderer, "assets/ui/title_logo.png");
+    menu.world_map        = load_png_texture(renderer, "assets/ui/world_map.png");
+    menu.select_portraits = load_png_texture(renderer, "assets/ui/select_portraits.png");
+    return (menu.title_logo != nullptr) && (menu.world_map != nullptr) && (menu.select_portraits != nullptr);
+}
+
+void assets_unload_menu(MenuAssets& menu) {
+    auto destroy = [](SDL_Texture*& t) {
+        if (t) {
+            SDL_DestroyTexture(t);
+            t = nullptr;
+        }
+    };
+    destroy(menu.title_logo);
+    destroy(menu.world_map);
+    destroy(menu.select_portraits);
+    menu.img_initialized = false;
+}
+
 bool assets_load_match(
     MatchAssets& assets,
     SDL_Renderer* renderer,
