@@ -29,7 +29,8 @@ bool audio_init(AudioContext& ctx) {
         return false;
     }
     Mix_AllocateChannels(12);
-    Mix_VolumeMusic(70);  // Balanced so arcade SFX cut cleanly above BGM
+    Mix_Volume(-1, 128);  // Full punchy arcade SFX & announcer voices
+    Mix_VolumeMusic(54);  // Keep BGM slightly under announcer & hit SFX
 
     ctx.sfx_whiff        = Mix_LoadWAV("assets/sfx/whiff.wav");
     ctx.sfx_hit_light    = Mix_LoadWAV("assets/sfx/hit_light.wav");

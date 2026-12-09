@@ -936,10 +936,13 @@ void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
 
     // Round phase transitions
     if (state.round_phase == RoundPhase::Intro) {
+        if (state.phase_timer == 89u) {
+            // Trigger authentic SNES "ROUND ONE... FIGHT!" announcer at start of Round Intro!
+            state.audio_events |= kSfxFight;
+        }
         if (state.phase_timer > 0) --state.phase_timer;
         if (state.phase_timer == 0) {
             state.round_phase = RoundPhase::Fight;
-            state.audio_events |= kSfxFight;
         }
         update_fighter(state, 0);
         update_fighter(state, 1);
