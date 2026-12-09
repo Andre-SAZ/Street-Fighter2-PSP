@@ -2,6 +2,8 @@ build/
 build_psp/
 build_host/
 .vscode/
+__pycache__/
+*.pyc
 *.o
 *.elf
 *.prx
