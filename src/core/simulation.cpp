@@ -779,6 +779,22 @@ void update_projectiles(GameState& state) {
 }
 
 void resolve_combat_hits(GameState& state) {
+    // True multi-hit specials (Chun-Li's 5-hit Lightning Legs & Ryu/Ken's 3-hit Tatsumaki!)
+    for (uint8_t idx = 0; idx < 2; ++idx) {
+        FighterState& f = state.fighters[idx];
+        if (f.action == FighterAction::Attack && f.move_hit_connected) {
+            const MoveDef& m = get_move_def(f.current_move);
+            if (f.action_frame >= m.startup_frames) {
+                const uint16_t rel = static_cast<uint16_t>(f.action_frame - m.startup_frames);
+                if (f.current_move == MoveId::LightningLegs && rel > 0 && (rel % 5u) == 0u) {
+                    f.move_hit_connected = false;
+                } else if (f.current_move == MoveId::Tatsumaki && rel > 0 && (rel % 7u) == 0u) {
+                    f.move_hit_connected = false;
+                }
+            }
+        }
+    }
+
     bool melee_hit[2] = {false, false};
     for (uint8_t atk_idx = 0; atk_idx < 2; ++atk_idx) {
         const FighterState& atk = state.fighters[atk_idx];

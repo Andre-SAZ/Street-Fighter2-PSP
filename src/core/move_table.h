@@ -82,10 +82,10 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::DragonPunch, kAnyPunchMask, false
     },
 
-    // Tatsumaki (Ryu / Ken: QCB + Kick)
+    // Tatsumaki (Ryu / Ken: QCB + Kick — 3-hit spinning hurricane kick!)
     MoveDef{
-        MoveId::Tatsumaki, 6, 20, 12, 125, 18, 20, 14, 8,
-        to_fixed(24), to_fixed(16), HitHeight::Mid,
+        MoveId::Tatsumaki, 6, 21, 12, 50, 7, 18, 12, 5,
+        to_fixed(10), to_fixed(8), HitHeight::Mid,
         false, false, true, false, 0,
         fixed_from_fraction(18, 5), to_fixed(-3),
         BoxDef{-10, 32, 54, 26}, false, 0, 0, BoxDef{},
@@ -120,12 +120,12 @@ inline constexpr MoveDef kMoveTable[static_cast<uint8_t>(MoveId::Count)] = {
         MotionType::QuarterCircleForward, kAnyPunchMask, false
     },
 
-    // LightningLegs (Chun-Li: Mash Kick)
+    // LightningLegs (Chun-Li: Mash Kick — true 5-hit rapid Hyakuretsukyaku!)
     MoveDef{
-        MoveId::LightningLegs, 5, 18, 12, 135, 22, 20, 15, 7,
-        to_fixed(24), to_fixed(18), HitHeight::Mid,
+        MoveId::LightningLegs, 5, 25, 10, 34, 6, 16, 12, 4,
+        to_fixed(7), to_fixed(6), HitHeight::Mid,
         false, false, false, false, 0, 0, 0,
-        BoxDef{14, 24, 54, 42}, false, 0, 0, BoxDef{},
+        BoxDef{14, 20, 56, 48}, false, 0, 0, BoxDef{},
         MotionType::MashKick, kAnyKickMask, false
     },
 

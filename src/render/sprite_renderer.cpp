@@ -59,12 +59,21 @@ void draw_digit(SDL_Renderer* r, int digit, int x, int y, int scale) {
 
 int select_fighter_frame(const sf2::core::FighterState& f) {
     switch (f.action) {
-        case sf2::core::FighterAction::Knockdown:
-            return 12;
+        case sf2::core::FighterAction::Knockdown: {
+            // Flying back in the air -> flat on ground -> getting back up!
+            const int fy_px = sf2::core::to_px(f.y);
+            if (fy_px < sf2::core::to_px(sf2::core::kGroundY) - 6) {
+                return 11;  // Airborne knockback pose
+            }
+            if (f.action_frame > 34) {
+                return 4;   // Rising back up (crouch recovery)
+            }
+            return 12;      // Flat on the ground!
+        }
         case sf2::core::FighterAction::Dizzy:
             return ((f.action_frame / 10) % 2 == 0) ? 11 : 0;
         case sf2::core::FighterAction::Hitstun:
-            return 11;
+            return (f.action_frame < 3) ? 11 : ((f.action_frame / 6) % 2 == 0 ? 11 : 10);
         case sf2::core::FighterAction::Blockstun:
             return 10;
         case sf2::core::FighterAction::Jump:
@@ -99,7 +108,7 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
                 case sf2::core::MoveId::DashStraight:
                     return startup ? 4 : (active ? 15 : 6);
                 case sf2::core::MoveId::LightningLegs:
-                    return ((f.action_frame / 3) % 2 == 0) ? 13 : 8;
+                    return ((f.action_frame / 2) % 2 == 0) ? 13 : 8;
                 case sf2::core::MoveId::StandKick:
                     return active ? 13 : 6;
                 case sf2::core::MoveId::JumpKick:
@@ -147,16 +156,39 @@ void draw_fighter_sprite(
     const int fy = sf2::core::to_px(f.y);
     bool flip_left = (f.facing < 0);
 
-    // Spinning animation for Tatsumaki / RollingAttack / PsychoCrusher!
+    // Spinning animation for Tatsumaki / RollingAttack / PsychoCrusher + damage shake + Chun-Li Lightning Legs blur!
     int lunge_x = 0;
+    int shake_y = 0;
     bool show_ki_charge = false;
-    if (f.action == sf2::core::FighterAction::Attack) {
+    bool show_lightning_legs_fx = false;
+    if (f.action == sf2::core::FighterAction::Hitstun) {
+        // Visceral hitstun recoil & shake!
+        if (f.action_frame < 10) {
+            lunge_x = ((f.action_frame % 2u) == 0u ? -4 : 4) - f.facing * 4;
+            shake_y = (f.action_frame < 4) ? -2 : 0;
+        } else {
+            lunge_x = -f.facing * 2;
+        }
+    } else if (f.action == sf2::core::FighterAction::Blockstun) {
+        // Guard pushback tremor
+        if (f.action_frame < 6) {
+            lunge_x = ((f.action_frame % 2u) == 0u ? -2 : 2) - f.facing * 3;
+        }
+    } else if (f.action == sf2::core::FighterAction::Dizzy) {
+        // Staggering left-right sway while dizzy
+        lunge_x = ((f.action_frame / 8u) % 2u == 0u) ? -3 : 3;
+    } else if (f.action == sf2::core::FighterAction::Attack) {
         const sf2::core::MoveDef& m = sf2::core::get_move_def(f.current_move);
         if (f.current_move == sf2::core::MoveId::Tatsumaki ||
             f.current_move == sf2::core::MoveId::RollingAttack ||
             f.current_move == sf2::core::MoveId::PsychoCrusher) {
             if (((f.action_frame / 4u) % 2u) == 1u) {
                 flip_left = !flip_left;
+            }
+        } else if (f.current_move == sf2::core::MoveId::LightningLegs) {
+            if (f.action_frame >= m.startup_frames &&
+                f.action_frame < static_cast<uint16_t>(m.startup_frames + m.active_frames)) {
+                show_lightning_legs_fx = true;
             }
         } else if (f.current_move == sf2::core::MoveId::Hadouken ||
                    f.current_move == sf2::core::MoveId::SonicBoom ||
@@ -174,15 +206,16 @@ void draw_fighter_sprite(
 
     SDL_Rect dst{
         fx + lunge_x - (flip_left ? kAnchorXLeft : kAnchorXRight),
-        fy - kAnchorY,
+        fy + shake_y - kAnchorY,
         kCellSize,
         kCellSize
     };
 
-    // Subtle flash tint during hitstop impact
-    if (hitstop_flash &&
-        (f.action == sf2::core::FighterAction::Hitstun || f.action == sf2::core::FighterAction::Blockstun)) {
-        SDL_SetTextureColorMod(sheet, 255, 190, 190);
+    // Subtle flash tint during hitstop impact & hitstun
+    if (hitstop_flash && f.action == sf2::core::FighterAction::Hitstun) {
+        SDL_SetTextureColorMod(sheet, 255, 130, 130);
+    } else if (hitstop_flash && f.action == sf2::core::FighterAction::Blockstun) {
+        SDL_SetTextureColorMod(sheet, 160, 215, 255);
     } else {
         SDL_SetTextureColorMod(sheet, 255, 255, 255);
     }
@@ -196,6 +229,37 @@ void draw_fighter_sprite(
         nullptr,
         flip_left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE
     );
+
+    // Classic SF2 Chun-Li Lightning Legs rapid multi-kick blur streaks (high / mid / low)!
+    if (show_lightning_legs_fx) {
+        const int dir = f.facing;
+        for (int k = 0; k < 3; ++k) {
+            const int phase = static_cast<int>((f.action_frame + k * 2) % 6);
+            if (phase < 4) {
+                const int ky = fy - 24 - k * 16 + ((phase % 2) * 3);
+                const int len = 26 + phase * 6;
+                const int kx = (dir > 0) ? (fx + 14) : (fx - 14 - len);
+                SDL_SetRenderDrawColor(r, 140, 215, 255, 175);
+                SDL_Rect streak{kx, ky, len, 7};
+                SDL_RenderFillRect(r, &streak);
+                SDL_SetRenderDrawColor(r, 255, 255, 255, 225);
+                SDL_Rect tip{(dir > 0) ? (kx + len - 10) : kx, ky + 1, 10, 5};
+                SDL_RenderFillRect(r, &tip);
+            }
+        }
+    }
+
+    // Ground impact dust puffs when slammed down into Knockdown!
+    if (f.action == sf2::core::FighterAction::Knockdown &&
+        fy >= sf2::core::to_px(sf2::core::kGroundY) - 4 &&
+        f.action_frame < 12) {
+        const int spread = 12 + static_cast<int>(f.action_frame) * 3;
+        SDL_SetRenderDrawColor(r, 235, 228, 210, 170);
+        SDL_Rect dust_l{fx - spread - 10, fy - 10, 14, 10};
+        SDL_Rect dust_r{fx + spread - 4, fy - 10, 14, 10};
+        SDL_RenderFillRect(r, &dust_l);
+        SDL_RenderFillRect(r, &dust_r);
+    }
 
     // Glowing ki charge orb between palms during Hadouken / projectile startup!
     if (show_ki_charge) {
