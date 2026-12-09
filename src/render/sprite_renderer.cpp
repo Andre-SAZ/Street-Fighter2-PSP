@@ -73,6 +73,7 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
             return 4;
         case sf2::core::FighterAction::Attack: {
             const sf2::core::MoveDef& m = sf2::core::get_move_def(f.current_move);
+            const bool startup = (f.action_frame < m.startup_frames);
             const bool active = (f.action_frame >= m.startup_frames) &&
                                 (f.action_frame < static_cast<uint16_t>(m.startup_frames + m.active_frames));
             switch (f.current_move) {
@@ -80,24 +81,39 @@ int select_fighter_frame(const sf2::core::FighterState& f) {
                 case sf2::core::MoveId::SonicBoom:
                 case sf2::core::MoveId::Kikoken:
                 case sf2::core::MoveId::YogaFire:
-                case sf2::core::MoveId::TigerShot:          return 9;
+                case sf2::core::MoveId::TigerShot:
+                    // Multi-stage projectile animation: charge/coil back -> thrust palms forward!
+                    return startup ? 6 : 9;
                 case sf2::core::MoveId::Shoryuken:
                 case sf2::core::MoveId::FlashKick:
                 case sf2::core::MoveId::FlyingBarcelona:
-                case sf2::core::MoveId::SpinningPiledriver: return 14;
+                case sf2::core::MoveId::SpinningPiledriver:
+                    // Crouch coil -> rising uppercut -> aerial descent!
+                    if (startup) return 4;
+                    return active ? 14 : 5;
                 case sf2::core::MoveId::Tatsumaki:
-                case sf2::core::MoveId::SumoHeadbutt:
                 case sf2::core::MoveId::RollingAttack:
+                case sf2::core::MoveId::PsychoCrusher:
+                    return startup ? 5 : 15;
+                case sf2::core::MoveId::SumoHeadbutt:
                 case sf2::core::MoveId::DashStraight:
-                case sf2::core::MoveId::PsychoCrusher:      return 15;
-                case sf2::core::MoveId::LightningLegs:      return ((f.action_frame / 3) % 2 == 0) ? 13 : 8;
+                    return startup ? 4 : (active ? 15 : 6);
+                case sf2::core::MoveId::LightningLegs:
+                    return ((f.action_frame / 3) % 2 == 0) ? 13 : 8;
                 case sf2::core::MoveId::StandKick:
-                case sf2::core::MoveId::JumpKick:           return 13;
-                case sf2::core::MoveId::CrouchKick:         return active ? 8 : 4;
-                case sf2::core::MoveId::CrouchPunch:        return active ? 7 : 4;
-                case sf2::core::MoveId::JumpPunch:          return 7;
-                case sf2::core::MoveId::Throw:              return 9;
-                default:                                    return active ? 7 : 6;
+                    return active ? 13 : 6;
+                case sf2::core::MoveId::JumpKick:
+                    return active ? 13 : 5;
+                case sf2::core::MoveId::CrouchKick:
+                    return active ? 8 : 4;
+                case sf2::core::MoveId::CrouchPunch:
+                    return active ? 7 : 4;
+                case sf2::core::MoveId::JumpPunch:
+                    return active ? 7 : 5;
+                case sf2::core::MoveId::Throw:
+                    return startup ? 6 : 9;
+                default:
+                    return active ? 7 : 6;
             }
         }
         case sf2::core::FighterAction::WalkForward:
@@ -129,10 +145,35 @@ void draw_fighter_sprite(
 
     const int fx = sf2::core::to_px(f.x) - cam_x;
     const int fy = sf2::core::to_px(f.y);
-    const bool flip_left = (f.facing < 0);
+    bool flip_left = (f.facing < 0);
+
+    // Spinning animation for Tatsumaki / RollingAttack / PsychoCrusher!
+    int lunge_x = 0;
+    bool show_ki_charge = false;
+    if (f.action == sf2::core::FighterAction::Attack) {
+        const sf2::core::MoveDef& m = sf2::core::get_move_def(f.current_move);
+        if (f.current_move == sf2::core::MoveId::Tatsumaki ||
+            f.current_move == sf2::core::MoveId::RollingAttack ||
+            f.current_move == sf2::core::MoveId::PsychoCrusher) {
+            if (((f.action_frame / 4u) % 2u) == 1u) {
+                flip_left = !flip_left;
+            }
+        } else if (f.current_move == sf2::core::MoveId::Hadouken ||
+                   f.current_move == sf2::core::MoveId::SonicBoom ||
+                   f.current_move == sf2::core::MoveId::Kikoken ||
+                   f.current_move == sf2::core::MoveId::YogaFire ||
+                   f.current_move == sf2::core::MoveId::TigerShot) {
+            if (f.action_frame < m.startup_frames) {
+                lunge_x = -f.facing * 5;  // Coil back while charging ki!
+                show_ki_charge = true;
+            } else {
+                lunge_x = f.facing * 5;   // Thrust palms forward on release!
+            }
+        }
+    }
 
     SDL_Rect dst{
-        fx - (flip_left ? kAnchorXLeft : kAnchorXRight),
+        fx + lunge_x - (flip_left ? kAnchorXLeft : kAnchorXRight),
         fy - kAnchorY,
         kCellSize,
         kCellSize
@@ -155,6 +196,19 @@ void draw_fighter_sprite(
         nullptr,
         flip_left ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE
     );
+
+    // Glowing ki charge orb between palms during Hadouken / projectile startup!
+    if (show_ki_charge) {
+        const int ki_x = fx - f.facing * 12;
+        const int ki_y = fy - 48;
+        const int rad = 5 + static_cast<int>((f.action_frame * 2u) % 7u);
+        SDL_SetRenderDrawColor(r, 64, 184, 255, 195);
+        SDL_Rect outer{ki_x - rad, ki_y - rad, rad * 2, rad * 2};
+        SDL_RenderFillRect(r, &outer);
+        SDL_SetRenderDrawColor(r, 240, 252, 255, 240);
+        SDL_Rect core{ki_x - rad / 2, ki_y - rad / 2, rad, rad};
+        SDL_RenderFillRect(r, &core);
+    }
 }
 
 void draw_hitbox_overlay(SDL_Renderer* r, const sf2::core::FighterState& f, int cam_x) {
@@ -388,9 +442,10 @@ void render_match_frame(
                     SDL_SetTextureColorMod(assets.hadouken, 255, 255, 255);  // Classic blue Hadouken
                     break;
             }
-            const int fidx = static_cast<int>((state.frame / 4) % 2);
-            SDL_Rect src{fidx * 32, 0, 32, 32};
-            SDL_Rect dst{box.x - 4, box.y - 7, 32, 32};
+            const int fidx = static_cast<int>((state.frame / 3) % 2);
+            // Exact real SNES Hadouken 2-frame sprite sheet (112x40 = 2 frames of 56x40)
+            SDL_Rect src{fidx * 56, 0, 56, 40};
+            SDL_Rect dst{box.x - 16, box.y - 11, 56, 40};
             SDL_RenderCopyEx(
                 renderer,
                 assets.hadouken,
