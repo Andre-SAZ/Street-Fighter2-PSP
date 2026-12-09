@@ -425,12 +425,11 @@ int main(int argc, char* argv[]) {
             accumulator = 0;
             ++ui_frame;
             const bool p1_won = (state.rounds_won[0] >= 2);
-            const auto win_id = sf2::core::kSelectGridOrder[p1_won ? p1_grid : p2_grid];
-            const auto lose_id = sf2::core::kSelectGridOrder[p1_won ? p2_grid : p1_grid];
             sf2::render::render_win_quote_screen(
-                video.renderer, win_id, lose_id,
-                state.score[p1_won ? 0 : 1], state.perfect_round,
-                assets.fighters[p1_won ? 0 : 1]
+                video.renderer, menu_assets, ui_frame,
+                p1_won ? p1_grid : p2_grid,
+                p1_won ? p2_grid : p1_grid,
+                state.score[p1_won ? 0 : 1], state.perfect_round
             );
             continue;
         }

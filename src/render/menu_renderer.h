@@ -47,11 +47,12 @@ void render_map_travel_screen(
 
 void render_win_quote_screen(
     SDL_Renderer* r,
-    sf2::core::CharacterId winner_char,
-    sf2::core::CharacterId loser_char,
+    const MenuAssets& menu,
+    uint32_t frame,
+    int winner_grid_idx,
+    int loser_grid_idx,
     uint32_t score,
-    bool perfect,
-    SDL_Texture* winner_sheet
+    bool perfect
 );
 
 void render_ending_screen(
