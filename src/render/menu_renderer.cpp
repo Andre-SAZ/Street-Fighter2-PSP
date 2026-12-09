@@ -172,23 +172,15 @@ void draw_mini_flag(SDL_Renderer* r, sf2::core::CharacterId id, int x, int y, in
 }
 
 void draw_world_map(SDL_Renderer* r, SDL_Texture* map_tex) {
-    SDL_Rect ocean{44, 24, 392, 112};
+    // Preserve exact SNES World Map aspect ratio (188x85 -> 252x114 centered on 480x272)
+    // Real SNES world_map.png already includes all authentic Capcom flags & country names!
+    SDL_Rect dst{114, 24, 252, 114};
     if (map_tex) {
-        SDL_RenderCopy(r, map_tex, nullptr, &ocean);
+        SDL_RenderCopy(r, map_tex, nullptr, &dst);
     } else {
-        SDL_SetRenderDrawColor(r, 14, 38, 128, 255);
-        SDL_RenderFillRect(r, &ocean);
+        SDL_SetRenderDrawColor(r, 0, 0, 128, 255);
+        SDL_RenderFillRect(r, &dst);
     }
-
-    // Draw all 12 fighter country flags on the map
-    for (int i = 0; i < 12; ++i) {
-        const auto cid = static_cast<sf2::core::CharacterId>(i);
-        const sf2::core::FighterProfile& prof = sf2::core::get_fighter_profile(cid);
-        draw_mini_flag(r, cid, prof.map_x - 7, prof.map_y - 5, 14, 10);
-    }
-
-    SDL_SetRenderDrawColor(r, 110, 165, 255, 255);
-    SDL_RenderDrawRect(r, &ocean);
 }
 
 void draw_portrait_cell(SDL_Renderer* r, SDL_Texture* atlas, int grid_idx, int x, int y, int w, int h, bool flip_left) {
@@ -606,7 +598,7 @@ void render_map_travel_screen(
     int arcade_stage,
     int progress_pct
 ) {
-    SDL_SetRenderDrawColor(r, 16, 40, 136, 255);
+    SDL_SetRenderDrawColor(r, 0, 0, 128, 255);
     SDL_RenderClear(r);
 
     const auto& from_p = sf2::core::get_fighter_profile(from_char);
@@ -779,14 +771,14 @@ void render_char_select_screen(
     bool picking_p2,
     bool vs_cpu
 ) {
-    // Signature SF2 Turbo royal blue screen
-    SDL_SetRenderDrawColor(r, 16, 40, 136, 255);
+    // Signature SF2 Turbo exact SNES navy blue screen (blends seamlessly with real SNES world_map.png!)
+    SDL_SetRenderDrawColor(r, 0, 0, 128, 255);
     SDL_RenderClear(r);
 
     SDL_SetRenderDrawColor(r, 255, 222, 48, 255);
     draw_centered_text(r, "PLAYER SELECT", 6, 2);
 
-    // 1. Authentic pixel-art World Map in top half
+    // 1. Authentic SNES pixel-art World Map in exact aspect ratio
     draw_world_map(r, menu.world_map);
 
     const sf2::core::CharacterId p1_id = sf2::core::kSelectGridOrder[p1_grid_idx];
@@ -794,12 +786,14 @@ void render_char_select_screen(
     const sf2::core::FighterProfile& p1_prof = sf2::core::get_fighter_profile(p1_id);
     const sf2::core::FighterProfile& p2_prof = sf2::core::get_fighter_profile(p2_id);
 
-    // Blinking country pin on World Map
+    // Blinking country flag highlight box aligned to the real SNES World Map flags!
     if ((frame / 8u) % 2u == 0) {
         const sf2::core::FighterProfile& active_p = picking_p2 ? p2_prof : p1_prof;
-        SDL_SetRenderDrawColor(r, picking_p2 ? 255 : 70, picking_p2 ? 65 : 225, picking_p2 ? 65 : 255, 255);
-        SDL_Rect pin{active_p.map_x - 10, active_p.map_y - 8, 20, 16};
+        SDL_SetRenderDrawColor(r, picking_p2 ? 255 : 255, picking_p2 ? 65 : 230, picking_p2 ? 65 : 48, 255);
+        SDL_Rect pin{active_p.map_x - 13, active_p.map_y - 10, 26, 20};
         SDL_RenderDrawRect(r, &pin);
+        SDL_Rect pin2{active_p.map_x - 12, active_p.map_y - 9, 24, 18};
+        SDL_RenderDrawRect(r, &pin2);
     }
 
     // 2. Left 1P Giant Close-up Portrait Panel
