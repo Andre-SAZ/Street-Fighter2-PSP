@@ -35,6 +35,27 @@ def write_png(path: str, width: int, height: int, rgba: bytearray) -> None:
         f.write(chunk(b"IEND", b""))
 
 
+def set_px(buf: bytearray, w: int, h: int, x: int, y: int, rgba: tuple[int, int, int, int]) -> None:
+    if 0 <= x < w and 0 <= y < h:
+        i = (y * w + x) * 4
+        buf[i : i + 4] = bytes(rgba)
+
+
+def fill_rect(
+    buf: bytearray, w: int, h: int, x0: int, y0: int, rw: int, rh: int, rgba: tuple[int, int, int, int]
+) -> None:
+    c = bytes(rgba)
+    x_start = max(0, x0)
+    x_end = min(w, x0 + rw)
+    y_start = max(0, y0)
+    y_end = min(h, y0 + rh)
+    for y in range(y_start, y_end):
+        row_off = y * w * 4
+        for x in range(x_start, x_end):
+            i = row_off + x * 4
+            buf[i : i + 4] = c
+
+
 def read_png_rgba(path: str) -> tuple[int, int, bytearray]:
     """Minimal pure-Python RGBA PNG reader (supports filter 0..4, 8-bit RGBA)."""
     with open(path, "rb") as f:
@@ -363,10 +384,251 @@ def generate_select_portraits() -> None:
     print("[OK] Generated assets/ui/select_portraits.png (12 real SNES fighter portraits)")
 
 
+def generate_capcom_logo() -> None:
+    """Classic SF2 Turbo SNES CAPCOM splash logo (280x56):
+    Bold royal-blue outlined golden-yellow CAPCOM lettering."""
+    w, h = 280, 56
+    buf = bytearray(w * h * 4)
+
+    # Extra-wide bold glyphs for C, A, P, O, M
+    cap_font = {
+        "C": [
+            " 111111 ",
+            "11111111",
+            "111   11",
+            "111     ",
+            "111     ",
+            "111   11",
+            "11111111",
+            " 111111 ",
+        ],
+        "A": [
+            "   11   ",
+            "  1111  ",
+            " 111111 ",
+            "111  111",
+            "11111111",
+            "11111111",
+            "111  111",
+            "111  111",
+        ],
+        "P": [
+            "1111111 ",
+            "11111111",
+            "111  111",
+            "11111111",
+            "1111111 ",
+            "111     ",
+            "111     ",
+            "111     ",
+        ],
+        "O": [
+            " 111111 ",
+            "11111111",
+            "111  111",
+            "111  111",
+            "111  111",
+            "111  111",
+            "11111111",
+            " 111111 ",
+        ],
+        "M": [
+            "111  111",
+            "11111111",
+            "11111111",
+            "11111111",
+            "11 11 11",
+            "11 11 11",
+            "11    11",
+            "11    11",
+        ],
+    }
+
+    text = "CAPCOM"
+    sx, sy = 4, 4
+    spacing = 8 * sx + 8
+    start_x = (w - (len(text) * spacing - 8)) // 2
+    start_y = 12
+
+    mask = [[0] * w for _ in range(h)]
+    for ci, ch in enumerate(text):
+        glyph = cap_font[ch]
+        bx = start_x + ci * spacing
+        for gy, row in enumerate(glyph):
+            for gx, bit in enumerate(row):
+                if bit != "1":
+                    continue
+                for dy in range(sy):
+                    for dx in range(sx):
+                        px = bx + gx * sx + dx
+                        py = start_y + gy * sy + dy
+                        if 0 <= px < w and 0 <= py < h:
+                            mask[py][px] = 1
+
+    # Thick royal-blue outline (radius 3)
+    for y in range(h):
+        for x in range(w):
+            if mask[y][x]:
+                continue
+            near = False
+            for oy in range(-3, 4):
+                ny = y + oy
+                if ny < 0 or ny >= h:
+                    continue
+                for ox in range(-3, 4):
+                    nx = x + ox
+                    if 0 <= nx < w and mask[ny][nx]:
+                        near = True
+                        break
+                if near:
+                    break
+            if near:
+                set_px(buf, w, h, x, y, (20, 72, 208, 255))
+
+    # Bright gold-to-amber vertical bevel fill
+    for y in range(h):
+        for x in range(w):
+            if not mask[y][x]:
+                continue
+            t = max(0.0, min(1.0, (y - start_y) / float(8 * sy)))
+            if t < 0.25:
+                col = (255, 248, 176, 255)
+            elif t < 0.72:
+                col = (252, 212, 32, 255)
+            else:
+                col = (232, 160, 12, 255)
+            set_px(buf, w, h, x, y, col)
+
+    write_png(os.path.join(ASSETS, "ui", "capcom_logo.png"), w, h, buf)
+    print("[OK] Generated assets/ui/capcom_logo.png")
+
+
+def generate_intro_city() -> None:
+    """Iconic SF2 Turbo skyscraper pan background (480x544, 2x PSP screen height):
+    - Top half (0..271): Starry night sky + moonlight clouds + skyscraper rooftop & spire
+    - Bottom half (272..543): Skyscraper facade with lit windows, city street, neon lamps,
+      and cheering crowd silhouettes behind the two street fighters!"""
+    w, h = 480, 544
+    buf = bytearray(w * h * 4)
+
+    # 1. Night sky gradient (deep navy at top -> twilight indigo near street)
+    for y in range(h):
+        t = y / float(h - 1)
+        r = int(4 + t * 22)
+        g = int(8 + t * 26)
+        b = int(28 + t * 54)
+        for x in range(w):
+            i = (y * w + x) * 4
+            buf[i : i + 4] = bytes((r, g, b, 255))
+
+    # 2. Stars in the upper sky (y = 6..195)
+    for s in range(65):
+        sx = (s * 73 + 19) % w
+        sy = (s * 41 + 11) % 190
+        bright = 180 + (s % 4) * 20
+        set_px(buf, w, h, sx, sy, (bright, bright, 255, 255))
+        if s % 5 == 0:
+            set_px(buf, w, h, sx + 1, sy, (140, 160, 230, 255))
+
+    # 3. Moonlit clouds drifting behind the skyscraper peak
+    for cx, cy, rx, ry in [(85, 86, 62, 10), (390, 68, 72, 12), (240, 132, 95, 11)]:
+        for dy in range(-ry, ry + 1):
+            for dx in range(-rx, rx + 1):
+                if (dx * dx) / float(rx * rx) + (dy * dy) / float(ry * ry) <= 1.0:
+                    shade = 48 + int((1.0 - abs(dy) / float(ry + 1)) * 22)
+                    set_px(buf, w, h, cx + dx, cy + dy, (shade, shade + 12, shade + 44, 255))
+
+    # 4. Distant city skyline silhouettes on left & right
+    skyline = [
+        (0, 290, 54), (50, 260, 48), (94, 305, 40),
+        (350, 285, 46), (392, 248, 50), (438, 298, 44),
+    ]
+    for bx, by, bw in skyline:
+        fill_rect(buf, w, h, bx, by, bw, h - by, (14, 18, 36, 255))
+        for wy in range(by + 10, 460, 14):
+            for wx in range(bx + 6, bx + bw - 8, 10):
+                if ((wx * 3 + wy * 7) % 11) < 4:
+                    fill_rect(buf, w, h, wx, wy, 5, 7, (176, 152, 72, 255))
+
+    # 5. THE ICONIC CENTRAL SKYSCRAPER (x=136..344, roof at y=168 down to street y=482)
+    # Radio spire & rooftop beacon
+    fill_rect(buf, w, h, 239, 104, 3, 44, (140, 156, 184, 255))
+    fill_rect(buf, w, h, 237, 102, 7, 5, (255, 56, 56, 255))  # red beacon
+    fill_rect(buf, w, h, 206, 146, 68, 22, (36, 46, 72, 255))
+    fill_rect(buf, w, h, 206, 146, 68, 3, (96, 118, 160, 255))
+    # Main tower body
+    fill_rect(buf, w, h, 136, 168, 208, 316, (28, 36, 58, 255))
+    # Architectural side bevels (moonlight on left, deep shadow on right)
+    fill_rect(buf, w, h, 136, 168, 8, 316, (62, 78, 114, 255))
+    fill_rect(buf, w, h, 336, 168, 8, 316, (14, 18, 32, 255))
+    fill_rect(buf, w, h, 136, 168, 208, 4, (92, 114, 156, 255))
+
+    # Vertical steel ribs & glowing office window rows
+    for rx in range(152, 332, 28):
+        fill_rect(buf, w, h, rx, 174, 3, 306, (44, 56, 86, 255))
+
+    for row_idx, wy in enumerate(range(180, 446, 16)):
+        for col_idx, wx in enumerate(range(158, 324, 28)):
+            hval = (row_idx * 17 + col_idx * 31 + 5) % 13
+            if hval < 5:
+                # Warm lit office window
+                fill_rect(buf, w, h, wx, wy, 20, 10, (246, 212, 108, 255))
+                fill_rect(buf, w, h, wx, wy, 20, 3, (255, 242, 184, 255))
+            elif hval < 8:
+                # Cool blue-lit window
+                fill_rect(buf, w, h, wx, wy, 20, 10, (78, 126, 186, 255))
+            else:
+                # Dark reflective glass
+                fill_rect(buf, w, h, wx, wy, 20, 10, (18, 24, 42, 255))
+
+    # Ground-floor lobby entrance glow
+    fill_rect(buf, w, h, 184, 450, 112, 34, (220, 176, 86, 255))
+    fill_rect(buf, w, h, 190, 456, 100, 28, (250, 224, 148, 255))
+
+    # 6. Sidewalk, street curb & asphalt (y=482..543)
+    fill_rect(buf, w, h, 0, 482, w, 12, (76, 82, 98, 255))
+    fill_rect(buf, w, h, 0, 494, w, 50, (34, 38, 48, 255))
+    # Subtle road dashes
+    for dx in range(16, w, 56):
+        fill_rect(buf, w, h, dx, 524, 28, 3, (124, 116, 78, 255))
+
+    # 7. Streetlamps on left & right
+    for lx in (72, 404):
+        fill_rect(buf, w, h, lx, 408, 4, 78, (54, 62, 78, 255))
+        fill_rect(buf, w, h, lx - 6, 402, 16, 8, (255, 236, 152, 255))
+
+    # 8. Cheering crowd silhouettes watching the street fight!
+    crowd_colors = [
+        (36, 28, 56, 255), (56, 32, 40, 255), (28, 46, 58, 255),
+        (68, 52, 36, 255), (42, 42, 64, 255),
+    ]
+    for ci in range(34):
+        cx = 6 + ci * 14 + ((ci * 7) % 5)
+        if 150 < cx < 330:
+            # Crowd stands slightly behind the two fighters in center
+            cy_base = 486
+        else:
+            cy_base = 492
+        ch = 26 + (ci % 4) * 4
+        col = crowd_colors[ci % len(crowd_colors)]
+        # Shoulders/torso
+        fill_rect(buf, w, h, cx - 5, cy_base - ch + 9, 11, ch - 9, col)
+        # Head
+        fill_rect(buf, w, h, cx - 3, cy_base - ch, 7, 8, (82, 62, 54, 255))
+        # Raised cheering arm on some spectators
+        if ci % 3 == 0:
+            fill_rect(buf, w, h, cx + 5, cy_base - ch - 4, 3, 12, col)
+
+    write_png(os.path.join(ASSETS, "ui", "intro_city.png"), w, h, buf)
+    print("[OK] Generated assets/ui/intro_city.png")
+
+
 def main() -> None:
     generate_title_logo()
     generate_world_map()
     generate_select_portraits()
+    generate_capcom_logo()
+    generate_intro_city()
 
 
 if __name__ == "__main__":

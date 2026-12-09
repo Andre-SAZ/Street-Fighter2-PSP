@@ -235,6 +235,238 @@ void draw_pixel_text(SDL_Renderer* r, const char* text, int x, int y, int scale)
     }
 }
 
+void render_intro_screen(
+    SDL_Renderer* r,
+    const MenuAssets& menu,
+    uint32_t intro_frame
+) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+
+    // -------------------------------------------------------------------------
+    // PHASE 1 (frames 0..109): Classic SNES CAPCOM Splash with golden shine!
+    // -------------------------------------------------------------------------
+    if (intro_frame < 110u) {
+        uint8_t alpha = 255;
+        if (intro_frame < 20u) {
+            alpha = static_cast<uint8_t>((intro_frame * 255u) / 20u);
+        } else if (intro_frame > 88u) {
+            alpha = static_cast<uint8_t>(((110u - intro_frame) * 255u) / 22u);
+        }
+
+        if (menu.capcom_logo) {
+            SDL_SetTextureAlphaMod(menu.capcom_logo, alpha);
+            SDL_Rect dst{100, 104, 280, 56};
+            SDL_RenderCopy(r, menu.capcom_logo, nullptr, &dst);
+            SDL_SetTextureAlphaMod(menu.capcom_logo, 255);
+        } else {
+            SDL_SetRenderDrawColor(r, 252, 212, 32, alpha);
+            draw_centered_text(r, "CAPCOM", 118, 4);
+        }
+
+        // Diagonal golden shine sweep across CAPCOM (frames 32..68)
+        if (intro_frame >= 32u && intro_frame <= 68u) {
+            const int sweep_x = 92 + static_cast<int>(intro_frame - 32u) * 9;
+            for (int row = 0; row < 56; ++row) {
+                SDL_SetRenderDrawColor(r, 255, 255, 235, 190);
+                SDL_Rect gl{sweep_x - row / 3, 104 + row, 14, 1};
+                SDL_RenderFillRect(r, &gl);
+            }
+        }
+
+        SDL_SetRenderDrawColor(r, 170, 180, 210, alpha);
+        draw_centered_text(r, "PRESENTS", 172, 1);
+
+        SDL_RenderPresent(r);
+        return;
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 2..4 (frames 110..480):
+    //   110..249: Iconic SF2 street fight punch in front of the crowd
+    //   250..389: Classic vertical camera pan up the skyscraper into night sky
+    //   390..480: STREET FIGHTER II TURBO logo slams down with flash & shake!
+    // -------------------------------------------------------------------------
+    int scroll_y = 272;  // 272 = street level, 0 = rooftop & starry night sky
+    if (intro_frame >= 250u && intro_frame < 390u) {
+        const uint32_t t = intro_frame - 250u;  // 0..139
+        scroll_y = 272 - static_cast<int>((t * 272u) / 140u);
+    } else if (intro_frame >= 390u) {
+        scroll_y = 0;
+    }
+
+    // Screen shake on punch impact (180..198) and logo slam (395..412)
+    int shake_x = 0;
+    int shake_y = 0;
+    if ((intro_frame >= 180u && intro_frame < 198u) ||
+        (intro_frame >= 395u && intro_frame < 412u)) {
+        shake_x = ((intro_frame % 2u) == 0u) ? 5 : -5;
+        shake_y = ((intro_frame % 3u) == 0u) ? 3 : -3;
+    }
+
+    if (menu.intro_city) {
+        SDL_Rect src{0, scroll_y, 480, 272};
+        SDL_Rect dst{shake_x, shake_y, 480, 272};
+        SDL_RenderCopy(r, menu.intro_city, &src, &dst);
+    }
+
+    // Draw the two iconic SF2 intro street fighters while street is visible (scroll_y > 110)
+    if (scroll_y > 110) {
+        const int base_y = 248 + (272 - scroll_y) + shake_y;
+        const int breathe = ((intro_frame / 14u) % 2u == 0u) ? 0 : 2;
+
+        // Left fighter (classic blonde brawler in white shirt & blue jeans)
+        int p1_x = 176 + shake_x;
+        bool punching = false;
+        if (intro_frame >= 165u && intro_frame < 180u) {
+            // Winding up & lunging forward!
+            p1_x += static_cast<int>(intro_frame - 165u) * 3;
+        } else if (intro_frame >= 180u) {
+            p1_x += 45;
+            punching = (intro_frame < 230u);
+        }
+
+        // Right fighter (classic tall brawler in yellow shirt & dark pants)
+        int p2_x = 278 + shake_x;
+        int p2_y_off = 0;
+        bool knocked = (intro_frame >= 180u);
+        if (knocked) {
+            const int kt = static_cast<int>(intro_frame - 180u);
+            p2_x += (kt < 36) ? kt * 3 : 108;
+            p2_y_off = (kt < 20) ? -(kt) : (kt < 36 ? -(36 - kt) : 8);
+        }
+
+        // --- Render Left Fighter (White Tee + Blue Jeans + Blonde Hair) ---
+        const int l_y = base_y + breathe;
+        // Shadow
+        SDL_SetRenderDrawColor(r, 12, 14, 24, 180);
+        SDL_Rect l_sh{p1_x - 20, base_y - 4, 48, 8};
+        SDL_RenderFillRect(r, &l_sh);
+        // Blue jeans legs
+        SDL_SetRenderDrawColor(r, 38, 82, 168, 255);
+        SDL_Rect l_leg1{p1_x - 14, l_y - 42, 14, 40};
+        SDL_Rect l_leg2{p1_x + 4, l_y - 42, 14, 40};
+        SDL_RenderFillRect(r, &l_leg1);
+        SDL_RenderFillRect(r, &l_leg2);
+        // Sneakers
+        SDL_SetRenderDrawColor(r, 235, 235, 240, 255);
+        SDL_Rect l_shoe1{p1_x - 16, l_y - 6, 18, 6};
+        SDL_Rect l_shoe2{p1_x + 4, l_y - 6, 20, 6};
+        SDL_RenderFillRect(r, &l_shoe1);
+        SDL_RenderFillRect(r, &l_shoe2);
+        // White T-shirt torso
+        SDL_SetRenderDrawColor(r, 242, 244, 248, 255);
+        SDL_Rect l_torso{p1_x - 14, l_y - 80, 32, 40};
+        SDL_RenderFillRect(r, &l_torso);
+        // Head + blonde hair
+        SDL_SetRenderDrawColor(r, 244, 194, 152, 255);
+        SDL_Rect l_head{p1_x - 8, l_y - 102, 20, 22};
+        SDL_RenderFillRect(r, &l_head);
+        SDL_SetRenderDrawColor(r, 248, 208, 64, 255);
+        SDL_Rect l_hair{p1_x - 10, l_y - 108, 24, 10};
+        SDL_RenderFillRect(r, &l_hair);
+        // Punching or guard arm
+        SDL_SetRenderDrawColor(r, 244, 194, 152, 255);
+        if (punching) {
+            SDL_Rect l_arm{p1_x + 14, l_y - 78, 46, 12};
+            SDL_RenderFillRect(r, &l_arm);
+            // Red-taped fist
+            SDL_SetRenderDrawColor(r, 230, 52, 42, 255);
+            SDL_Rect l_fist{p1_x + 56, l_y - 80, 14, 16};
+            SDL_RenderFillRect(r, &l_fist);
+        } else {
+            SDL_Rect l_arm{p1_x + 12, l_y - 74, 20, 12};
+            SDL_RenderFillRect(r, &l_arm);
+        }
+
+        // --- Render Right Fighter (Yellow Shirt + Dark Pants) ---
+        const int r_y = base_y + p2_y_off + (knocked ? 0 : -breathe);
+        SDL_SetRenderDrawColor(r, 12, 14, 24, 180);
+        SDL_Rect r_sh{p2_x - 20, base_y - 4, 48, 8};
+        SDL_RenderFillRect(r, &r_sh);
+        // Dark trousers
+        SDL_SetRenderDrawColor(r, 42, 44, 58, 255);
+        SDL_Rect r_leg1{p2_x - 12, r_y - 44, 14, 42};
+        SDL_Rect r_leg2{p2_x + 6, r_y - 44, 14, 42};
+        SDL_RenderFillRect(r, &r_leg1);
+        SDL_RenderFillRect(r, &r_leg2);
+        // Yellow collared shirt
+        SDL_SetRenderDrawColor(r, 248, 196, 36, 255);
+        SDL_Rect r_torso{p2_x - 14, r_y - 86, 34, 44};
+        SDL_RenderFillRect(r, &r_torso);
+        // Head (tilted back when punched!)
+        const int head_tilt = knocked ? 10 : 0;
+        SDL_SetRenderDrawColor(r, 142, 92, 62, 255);
+        SDL_Rect r_head{p2_x - 8 + head_tilt, r_y - 108, 20, 22};
+        SDL_RenderFillRect(r, &r_head);
+        SDL_SetRenderDrawColor(r, 24, 22, 28, 255);
+        SDL_Rect r_hair{p2_x - 8 + head_tilt, r_y - 112, 22, 8};
+        SDL_RenderFillRect(r, &r_hair);
+        // Arms
+        SDL_SetRenderDrawColor(r, 142, 92, 62, 255);
+        SDL_Rect r_arm{p2_x - 28 + (knocked ? 18 : 0), r_y - 78, 20, 12};
+        SDL_RenderFillRect(r, &r_arm);
+
+        // Iconic Giant Hitspark Burst on punch impact (frames 180..196)!
+        if (intro_frame >= 180u && intro_frame < 196u) {
+            const int rad = 18 + static_cast<int>(intro_frame - 180u) * 3;
+            const int hx = p1_x + 64;
+            const int hy = l_y - 74;
+            SDL_SetRenderDrawColor(r, 255, 160, 24, 220);
+            SDL_Rect sp1{hx - rad, hy - 6, rad * 2, 12};
+            SDL_Rect sp2{hx - 6, hy - rad, 12, rad * 2};
+            SDL_RenderFillRect(r, &sp1);
+            SDL_RenderFillRect(r, &sp2);
+            SDL_SetRenderDrawColor(r, 255, 255, 240, 255);
+            SDL_Rect core{hx - rad / 2, hy - rad / 2, rad, rad};
+            SDL_RenderFillRect(r, &core);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // PHASE 4 (frames 390..480): STREET FIGHTER II TURBO Logo Slam at Rooftop!
+    // -------------------------------------------------------------------------
+    if (intro_frame >= 390u && menu.title_logo) {
+        const int t = static_cast<int>(intro_frame - 390u);
+        int logo_y = 14 + shake_y;
+        int logo_w = 412;
+        int logo_h = 116;
+        if (t < 8) {
+            // Fast zoom-in slam from above!
+            const int extra = (8 - t) * 18;
+            logo_w += extra * 2;
+            logo_h += extra;
+            logo_y -= (8 - t) * 12;
+        }
+        SDL_Rect dst{(480 - logo_w) / 2 + shake_x, logo_y, logo_w, logo_h};
+        SDL_RenderCopy(r, menu.title_logo, nullptr, &dst);
+
+        if (intro_frame >= 420u && ((intro_frame / 14u) % 2u == 0u)) {
+            SDL_SetRenderDrawColor(r, 255, 232, 64, 255);
+            draw_centered_text(r, "PRESS START", 224, 2);
+        }
+    }
+
+    // White impact flashes (punch at 180..186, logo slam at 395..402)
+    if ((intro_frame >= 180u && intro_frame < 186u) ||
+        (intro_frame >= 395u && intro_frame < 402u)) {
+        SDL_SetRenderDrawColor(r, 255, 255, 255, 210);
+        SDL_Rect full{0, 0, 480, 272};
+        SDL_RenderFillRect(r, &full);
+    }
+
+    // Smooth fade-in from black entering the street fight (frames 110..124)
+    if (intro_frame >= 110u && intro_frame < 124u) {
+        const uint8_t a = static_cast<uint8_t>(((124u - intro_frame) * 255u) / 14u);
+        SDL_SetRenderDrawColor(r, 0, 0, 0, a);
+        SDL_Rect full{0, 0, 480, 272};
+        SDL_RenderFillRect(r, &full);
+    }
+
+    SDL_RenderPresent(r);
+}
+
 void render_title_screen(
     SDL_Renderer* r,
     const MenuAssets& menu,

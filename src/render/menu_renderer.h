@@ -12,6 +12,12 @@ namespace sf2::render {
 void draw_pixel_text(SDL_Renderer* r, const char* text, int x, int y, int scale);
 int measure_pixel_text(const char* text, int scale);
 
+void render_intro_screen(
+    SDL_Renderer* r,
+    const MenuAssets& menu,
+    uint32_t intro_frame
+);
+
 void render_title_screen(
     SDL_Renderer* r,
     const MenuAssets& menu,

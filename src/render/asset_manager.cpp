@@ -31,6 +31,8 @@ bool assets_load_menu(MenuAssets& menu, SDL_Renderer* renderer) {
     menu.title_logo       = load_png_texture(renderer, "assets/ui/title_logo.png");
     menu.world_map        = load_png_texture(renderer, "assets/ui/world_map.png");
     menu.select_portraits = load_png_texture(renderer, "assets/ui/select_portraits.png");
+    menu.capcom_logo      = load_png_texture(renderer, "assets/ui/capcom_logo.png");
+    menu.intro_city       = load_png_texture(renderer, "assets/ui/intro_city.png");
     return (menu.title_logo != nullptr) && (menu.world_map != nullptr) && (menu.select_portraits != nullptr);
 }
 
@@ -44,6 +46,8 @@ void assets_unload_menu(MenuAssets& menu) {
     destroy(menu.title_logo);
     destroy(menu.world_map);
     destroy(menu.select_portraits);
+    destroy(menu.capcom_logo);
+    destroy(menu.intro_city);
     menu.img_initialized = false;
 }
 

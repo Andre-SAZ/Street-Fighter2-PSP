@@ -18,7 +18,8 @@ namespace {
 constexpr int kMaxFrameSkip = 4;
 
 enum class Scene : uint8_t {
-    Title = 0,
+    Intro = 0,
+    Title,
     Options,
     CharSelect,
     MapTravel,
@@ -68,7 +69,6 @@ int main(int argc, char* argv[]) {
 
     sf2::platform::AudioContext audio;
     sf2::platform::audio_init(audio);
-    sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
 
     sf2::render::MenuAssets menu_assets;
     sf2::render::assets_load_menu(menu_assets, video.renderer);
@@ -85,7 +85,8 @@ int main(int argc, char* argv[]) {
     sf2::world_tour::WorldTourState wt;
     sf2::world_tour::wt_init(wt);
 
-    Scene scene = Scene::Title;
+    Scene scene = Scene::Intro;
+    uint32_t intro_frame = 0;
     int title_cursor = 0;      // 0=NORMAL, 1=TURBO, 2=VS BATTLE, 3=WORLD TOUR, 4=OPTION
     int options_cursor = 0;
     int turbo_stars = 2;       // 1..4
@@ -162,6 +163,34 @@ int main(int argc, char* argv[]) {
         const uint64_t now = SDL_GetPerformanceCounter();
         accumulator += (now - last_ticks);
         last_ticks = now;
+
+        // 0. ICONIC SF2 TURBO INTRO (CAPCOM -> Street Punch -> Skyscraper Pan -> Logo Slam!)
+        if (scene == Scene::Intro) {
+            if (intro_frame == 42u) {
+                sf2::platform::audio_play_menu_confirm(audio);
+            } else if (intro_frame == 110u) {
+                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+            } else if (intro_frame == 180u) {
+                sf2::platform::audio_play_events(audio, sf2::core::kSfxHit);
+            } else if (intro_frame == 395u) {
+                sf2::platform::audio_play_events(audio, sf2::core::kSfxSpecial);
+            }
+
+            if (poll.menu_confirm || poll.menu_back || intro_frame >= 480u) {
+                if (poll.menu_confirm || poll.menu_back) {
+                    sf2::platform::audio_play_menu_confirm(audio);
+                }
+                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+                scene = Scene::Title;
+                accumulator = 0;
+                continue;
+            }
+
+            accumulator = 0;
+            sf2::render::render_intro_screen(video.renderer, menu_assets, intro_frame);
+            ++intro_frame;
+            continue;
+        }
 
         // 1. TITLE SCREEN
         if (scene == Scene::Title) {
