@@ -665,67 +665,71 @@ void render_win_quote_screen(
     uint32_t score,
     bool perfect
 ) {
-    // Authentic SNES Street Fighter II Turbo deep royal-navy victory screen
-    SDL_SetRenderDrawColor(r, 0, 0, 112, 255);
+    // 100% authentic SNES SF2 Turbo post-match Win Quote screen:
+    // Pure black background, winner portrait on left, REAL Capcom bruised portrait on right,
+    // crisp white arcade win quote underneath!
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
 
     const auto win_id = sf2::core::kSelectGridOrder[winner_grid_idx % 12];
-    const auto lose_id = sf2::core::kSelectGridOrder[loser_grid_idx % 12];
     const auto& win_p = sf2::core::get_fighter_profile(win_id);
-    const auto& lose_p = sf2::core::get_fighter_profile(lose_id);
 
-    // Top arcade HUD strip: SCORE & PERFECT bonus
-    char sc_buf[36] = {};
-    std::snprintf(sc_buf, sizeof(sc_buf), "1P  %06u", static_cast<unsigned>(score));
-    SDL_SetRenderDrawColor(r, 0, 0, 48, 255);
-    draw_pixel_text(r, sc_buf, 25, 11, 2);
-    SDL_SetRenderDrawColor(r, 255, 232, 88, 255);
-    draw_pixel_text(r, sc_buf, 24, 10, 2);
+    // Top-left score & top-right blinking PRESS START (matching real SNES Arcade Win Quote!)
+    char sc_buf[28] = {};
+    std::snprintf(sc_buf, sizeof(sc_buf), "1P %06u", static_cast<unsigned>(score));
+    SDL_SetRenderDrawColor(r, 255, 224, 56, 255);
+    draw_pixel_text(r, sc_buf, 20, 10, 2);
 
     if (perfect) {
-        if ((frame / 10u) % 2u == 0u) {
-            SDL_SetRenderDrawColor(r, 255, 224, 48, 255);
-            draw_pixel_text(r, "PERFECT!", 330, 10, 2);
-        }
+        SDL_SetRenderDrawColor(r, 255, 210, 48, 255);
+        draw_centered_text(r, "PERFECT!", 10, 2);
     }
 
-    // Left: Giant real Capcom SNES portrait of WINNER (facing right, full bright color!)
+    if ((frame / 18u) % 2u == 0u) {
+        SDL_SetRenderDrawColor(r, 255, 216, 48, 255);
+        draw_pixel_text(r, "PRESS START", 364, 10, 1);
+    }
+
+    const int wg = winner_grid_idx % 12;
+    const int lg = loser_grid_idx % 12;
+
+    // Left: Giant real Capcom portrait of WINNER (facing right)
     if (menu.select_portraits) {
-        const int wg = winner_grid_idx % 12;
-        const int lg = loser_grid_idx % 12;
         SDL_Rect wsrc{(wg % 6) * 64, (wg / 6) * 64, 64, 64};
-        SDL_Rect wdst{56, 38, 128, 128};
+        SDL_Rect wdst{68, 44, 128, 128};
         SDL_SetTextureColorMod(menu.select_portraits, 255, 255, 255);
         SDL_RenderCopyEx(r, menu.select_portraits, &wsrc, &wdst, 0.0, nullptr, SDL_FLIP_NONE);
-
-        // Right: Giant real Capcom SNES portrait of LOSER (facing left, bruised/dimmed tint!)
-        SDL_Rect lsrc{(lg % 6) * 64, (lg / 6) * 64, 64, 64};
-        SDL_Rect ldst{296, 38, 128, 128};
-        SDL_SetTextureColorMod(menu.select_portraits, 148, 106, 118);
-        SDL_RenderCopyEx(r, menu.select_portraits, &lsrc, &ldst, 0.0, nullptr, SDL_FLIP_HORIZONTAL);
-        SDL_SetTextureColorMod(menu.select_portraits, 255, 255, 255);
     }
 
-    // Winner & Loser names directly below portraits (classic SF2 gold/blue arcade shadow!)
-    SDL_SetRenderDrawColor(r, 0, 0, 40, 255);
-    draw_pixel_text(r, win_p.name, 59, 173, 2);
-    SDL_SetRenderDrawColor(r, 255, 224, 56, 255);
-    draw_pixel_text(r, win_p.name, 58, 172, 2);
+    // Right: Giant REAL Capcom BRUISED portrait of LOSER (facing left!)
+    SDL_Texture* loser_tex = menu.beaten_portraits ? menu.beaten_portraits : menu.select_portraits;
+    if (loser_tex) {
+        SDL_Rect lsrc{(lg % 6) * 64, (lg / 6) * 64, 64, 64};
+        SDL_Rect ldst{284, 44, 128, 128};
+        SDL_SetTextureColorMod(loser_tex, 255, 255, 255);
+        SDL_RenderCopyEx(r, loser_tex, &lsrc, &ldst, 0.0, nullptr, SDL_FLIP_HORIZONTAL);
+    }
 
-    SDL_SetRenderDrawColor(r, 0, 0, 40, 255);
-    draw_pixel_text(r, lose_p.name, 299, 173, 2);
-    SDL_SetRenderDrawColor(r, 150, 165, 210, 255);
-    draw_pixel_text(r, lose_p.name, 298, 172, 2);
-
-    // Classic SF2 Turbo win quote directly on the navy background (crisp white with shadow!)
-    SDL_SetRenderDrawColor(r, 0, 0, 36, 255);
-    draw_centered_text(r, win_p.win_quote, 207, 1);
+    // Classic SF2 Turbo crisp white win quote wrapped cleanly across 2 lines on pure black background!
     SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    draw_centered_text(r, win_p.win_quote, 206, 1);
-
-    if ((frame / 20u) % 2u == 0u) {
-        SDL_SetRenderDrawColor(r, 255, 216, 72, 255);
-        draw_centered_text(r, "PRESS START", 244, 1);
+    const char* q = win_p.win_quote;
+    const int max_w = 432;
+    if (measure_pixel_text(q, 2) <= max_w) {
+        draw_centered_text(r, q, 200, 2);
+    } else {
+        // Split cleanly near midpoint at a space
+        char line1[64] = {};
+        char line2[64] = {};
+        int len = 0;
+        while (q[len] != '\0' && len < 63) ++len;
+        int split = len / 2;
+        while (split > 0 && q[split] != ' ') --split;
+        if (split <= 0) split = len / 2;
+        for (int i = 0; i < split && i < 63; ++i) line1[i] = q[i];
+        int j = 0;
+        for (int i = (q[split] == ' ' ? split + 1 : split); i < len && j < 63; ++i) line2[j++] = q[i];
+        draw_centered_text(r, line1, 192, 2);
+        draw_centered_text(r, line2, 214, 2);
     }
 
     SDL_RenderPresent(r);

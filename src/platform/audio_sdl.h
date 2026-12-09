@@ -10,7 +10,8 @@ enum class BgmTrack : uint8_t {
     Intro,
     Menu,
     Fight,
-    FightPinch
+    FightPinch,
+    Victory
 };
 
 struct AudioContext {

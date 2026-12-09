@@ -11,6 +11,7 @@ struct MenuAssets {
     SDL_Texture* title_cursor = nullptr;
     SDL_Texture* world_map = nullptr;
     SDL_Texture* select_portraits = nullptr;
+    SDL_Texture* beaten_portraits = nullptr;
     SDL_Texture* capcom_logo = nullptr;
     SDL_Texture* intro_city = nullptr;
     bool img_initialized = false;

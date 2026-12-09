@@ -394,7 +394,7 @@ int main(int argc, char* argv[]) {
 
         // 7. POST-FIGHT WIN QUOTE SCREEN
         if (scene == Scene::WinQuote) {
-            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Victory);
             if (poll.menu_confirm) {
                 if (world_tour_spar) {
                     if (state.rounds_won[0] >= 2) ++wt.victories;
