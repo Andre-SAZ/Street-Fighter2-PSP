@@ -10,6 +10,7 @@ namespace {
 
 const char* bgm_path(BgmTrack track) {
     switch (track) {
+        case BgmTrack::Intro:      return "assets/bgm/intro_snes.wav";
         case BgmTrack::Menu:       return "assets/bgm/menu.wav";
         case BgmTrack::Fight:      return "assets/bgm/fight.wav";
         case BgmTrack::FightPinch: return "assets/bgm/fight_pinch.wav";
@@ -64,7 +65,8 @@ void audio_set_bgm(AudioContext& ctx, BgmTrack track) {
     }
     ctx.music = Mix_LoadMUS(path);
     if (ctx.music) {
-        Mix_PlayMusic(ctx.music, -1);
+        const int loops = (track == BgmTrack::Intro) ? 0 : -1;
+        Mix_PlayMusic(ctx.music, loops);
     }
 }
 

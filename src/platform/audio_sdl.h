@@ -7,6 +7,7 @@ namespace sf2::platform {
 
 enum class BgmTrack : uint8_t {
     None = 0,
+    Intro,
     Menu,
     Fight,
     FightPinch

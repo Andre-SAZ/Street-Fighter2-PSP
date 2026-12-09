@@ -73,6 +73,14 @@ int main(int argc, char* argv[]) {
     sf2::render::MenuAssets menu_assets;
     sf2::render::assets_load_menu(menu_assets, video.renderer);
 
+    sf2::render::IntroPlayer intro_player;
+    const bool has_snes_intro = sf2::render::intro_open(
+        intro_player, video.renderer, "assets/ui/intro_snes.rle"
+    );
+    if (has_snes_intro) {
+        sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Intro);
+    }
+
     sf2::render::MatchAssets assets;
     bool has_sprites = false;
 
@@ -164,31 +172,45 @@ int main(int argc, char* argv[]) {
         accumulator += (now - last_ticks);
         last_ticks = now;
 
-        // 0. ICONIC SF2 TURBO INTRO (CAPCOM -> Street Punch -> Skyscraper Pan -> Logo Slam!)
+        // 0. REAL SNES SF2 TURBO INTRO (streaming RLE + real SPC700 audio, fallback to procedural intro)
         if (scene == Scene::Intro) {
-            if (intro_frame == 42u) {
-                sf2::platform::audio_play_menu_confirm(audio);
-            } else if (intro_frame == 110u) {
-                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
-            } else if (intro_frame == 180u) {
-                sf2::platform::audio_play_events(audio, sf2::core::kSfxHit);
-            } else if (intro_frame == 395u) {
-                sf2::platform::audio_play_events(audio, sf2::core::kSfxSpecial);
-            }
-
-            if (poll.menu_confirm || poll.menu_back || intro_frame >= 480u) {
+            bool finished = false;
+            if (has_snes_intro) {
                 if (poll.menu_confirm || poll.menu_back) {
                     sf2::platform::audio_play_menu_confirm(audio);
+                    finished = true;
+                } else {
+                    if (!sf2::render::intro_step_and_render(intro_player, video.renderer)) {
+                        finished = true;
+                    }
                 }
-                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
-                scene = Scene::Title;
-                accumulator = 0;
-                continue;
+            } else {
+                if (intro_frame == 42u) {
+                    sf2::platform::audio_play_menu_confirm(audio);
+                } else if (intro_frame == 110u) {
+                    sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+                } else if (intro_frame == 180u) {
+                    sf2::platform::audio_play_events(audio, sf2::core::kSfxHit);
+                } else if (intro_frame == 395u) {
+                    sf2::platform::audio_play_events(audio, sf2::core::kSfxSpecial);
+                }
+                if (poll.menu_confirm || poll.menu_back || intro_frame >= 480u) {
+                    if (poll.menu_confirm || poll.menu_back) {
+                        sf2::platform::audio_play_menu_confirm(audio);
+                    }
+                    finished = true;
+                } else {
+                    sf2::render::render_intro_screen(video.renderer, menu_assets, intro_frame);
+                    ++intro_frame;
+                }
             }
 
             accumulator = 0;
-            sf2::render::render_intro_screen(video.renderer, menu_assets, intro_frame);
-            ++intro_frame;
+            if (finished) {
+                sf2::render::intro_close(intro_player);
+                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+                scene = Scene::Title;
+            }
             continue;
         }
 
@@ -505,6 +527,7 @@ int main(int argc, char* argv[]) {
 
     sf2::platform::input_shutdown(input);
     sf2::render::assets_unload_match(assets);
+    sf2::render::intro_close(intro_player);
     sf2::render::assets_unload_menu(menu_assets);
     sf2::platform::audio_shutdown(audio);
     sf2::platform::video_shutdown(video);
