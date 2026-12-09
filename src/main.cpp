@@ -87,9 +87,9 @@ int main(int argc, char* argv[]) {
 
     Scene scene = Scene::Intro;
     uint32_t intro_frame = 0;
-    int title_cursor = 0;      // 0=NORMAL, 1=TURBO, 2=VS BATTLE, 3=WORLD TOUR, 4=OPTION
+    int title_cursor = 0;      // 0=TURBO, 1=NORMAL, 2=VS BATTLE, 3=WORLD TOUR, 4=OPTION
     int options_cursor = 0;
-    int turbo_stars = 2;       // 1..4
+    int turbo_stars = 3;       // 1..4 (SNES SF2 Turbo default: 3 stars!)
     bool turbo_mode = false;
     bool vs_cpu = true;
     bool arcade_mode = true;
@@ -197,7 +197,7 @@ int main(int argc, char* argv[]) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             if (poll.menu_up)   { title_cursor = (title_cursor + 4) % 5; sf2::platform::audio_play_menu_blip(audio); }
             if (poll.menu_down) { title_cursor = (title_cursor + 1) % 5; sf2::platform::audio_play_menu_blip(audio); }
-            if (title_cursor == 1) {
+            if (title_cursor == 0) {
                 if (poll.menu_left && turbo_stars > 1)  { --turbo_stars; sf2::platform::audio_play_menu_blip(audio); }
                 if (poll.menu_right && turbo_stars < 4) { ++turbo_stars; sf2::platform::audio_play_menu_blip(audio); }
             }
@@ -205,7 +205,7 @@ int main(int argc, char* argv[]) {
                 sf2::platform::audio_play_menu_confirm(audio);
                 world_tour_spar = false;
                 if (title_cursor == 0 || title_cursor == 1) {
-                    turbo_mode = (title_cursor == 1);
+                    turbo_mode = (title_cursor == 0);
                     vs_cpu = true;
                     arcade_mode = true;
                     arcade_stage = 1;

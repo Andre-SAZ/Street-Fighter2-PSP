@@ -478,50 +478,73 @@ void render_title_screen(
     SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
     SDL_RenderClear(r);
 
-    // Giant slanted beveled STREET FIGHTER II TURBO arcade logo
+    // Giant slanted beveled STREET FIGHTER II TURBO arcade logo (exact SNES blue bar + magenta/yellow + red TURBO)
     if (menu.title_logo) {
-        SDL_Rect logo_dst{34, 8, 412, 116};
+        SDL_Rect logo_dst{30, 8, 420, 124};
         SDL_RenderCopy(r, menu.title_logo, nullptr, &logo_dst);
     } else {
         SDL_SetRenderDrawColor(r, 255, 224, 58, 255);
         draw_centered_text(r, "STREET FIGHTER II TURBO", 42, 4);
     }
 
-    SDL_SetRenderDrawColor(r, 240, 244, 255, 255);
-    draw_centered_text(r, "HYPER FIGHTING", 122, 1);
+    // Authentic SNES "HYPER FIGHTING" crimson-gold arcade subtitle
+    SDL_SetRenderDrawColor(r, 178, 36, 18, 255);
+    draw_centered_text(r, "HYPER FIGHTING", 136, 2);
+    SDL_SetRenderDrawColor(r, 252, 206, 128, 255);
+    draw_centered_text(r, "HYPER FIGHTING", 135, 2);
 
-    // Authentic SF2 Turbo SNES mode menu
+    // Authentic SF2 Turbo SNES mode menu order: TURBO first (with 3 default stars)!
     const char* items[5] = {
-        "NORMAL",
         "TURBO",
+        "NORMAL",
         "VS BATTLE",
         "WORLD TOUR",
         "OPTION"
     };
 
     for (int i = 0; i < 5; ++i) {
-        const int y = 138 + i * 20;
+        const int y = 160 + i * 19;
         const bool sel = (i == selected_item);
-        if (sel) {
-            SDL_SetRenderDrawColor(r, 255, 215, 42, 255);
-            if ((frame / 10u) % 2u == 0) {
-                draw_pixel_text(r, ">", 142, y, 2);
-            }
-        } else {
-            SDL_SetRenderDrawColor(r, 185, 195, 220, 255);
-        }
-        draw_pixel_text(r, items[i], 162, y, 2);
 
-        if (i == 1) {
+        if (sel) {
+            // Iconic SF2 Turbo SNES colored pixel-art cursor emblem (blue/gold/red/white)
+            const int cx = 148 + (((frame / 10u) % 2u == 0u) ? 0 : 2);
+            SDL_SetRenderDrawColor(r, 48, 128, 255, 255);
+            SDL_Rect c_blue{cx + 3, y - 1, 8, 7};
+            SDL_RenderFillRect(r, &c_blue);
+            SDL_SetRenderDrawColor(r, 255, 232, 72, 255);
+            SDL_Rect c_gold{cx + 1, y + 4, 11, 5};
+            SDL_RenderFillRect(r, &c_gold);
+            SDL_SetRenderDrawColor(r, 232, 48, 32, 255);
+            SDL_Rect c_red{cx, y + 1, 4, 7};
+            SDL_Rect c_red2{cx + 10, y + 2, 4, 7};
+            SDL_RenderFillRect(r, &c_red);
+            SDL_RenderFillRect(r, &c_red2);
+            SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+            SDL_Rect c_hi{cx + 5, y, 4, 2};
+            SDL_RenderFillRect(r, &c_hi);
+        }
+
+        // SNES-style warm gold/orange bevel text with subtle dark red drop shadow
+        SDL_SetRenderDrawColor(r, 140, 42, 12, 255);
+        draw_pixel_text(r, items[i], 173, y + 1, 2);
+        if (sel) {
+            SDL_SetRenderDrawColor(r, 255, 224, 96, 255);
+        } else {
+            SDL_SetRenderDrawColor(r, 236, 152, 52, 255);
+        }
+        draw_pixel_text(r, items[i], 172, y, 2);
+
+        if (i == 0) {
             for (int s = 0; s < 4; ++s) {
-                draw_star(r, 246 + s * 14, y, s < turbo_stars);
+                draw_star(r, 258 + s * 14, y, s < turbo_stars);
             }
         }
     }
 
     // Classic Capcom bottom footer
-    SDL_SetRenderDrawColor(r, 235, 205, 68, 255);
-    draw_centered_text(r, "CAPCOM 1992 1993  -  NATIVE PSP PORT", 252, 1);
+    SDL_SetRenderDrawColor(r, 210, 172, 58, 255);
+    draw_centered_text(r, "CAPCOM 1992 1993  -  NATIVE PSP PORT", 258, 1);
 
     SDL_RenderPresent(r);
 }

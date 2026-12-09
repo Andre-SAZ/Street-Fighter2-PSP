@@ -183,33 +183,70 @@ def draw_slanted_bevel_text(
 
 
 def generate_title_logo() -> None:
+    """Exact SNES Street Fighter II Turbo: Hyper Fighting title logo (420x124):
+    - Iconic royal-blue horizontal banner (#2064C4) behind the letters
+    - Slanted magenta/pink -> bright yellow STREET FIGHTER & giant II with black shadow
+    - Crimson-red slash + TURBO tearing diagonally across the bottom of II!"""
     w, h = 420, 124
     buf = bytearray(w * h * 4)
 
-    # Giant slanted gold->orange->crimson "STREET" & "FIGHTER"
+    # 1. Iconic SNES SF2 Turbo royal-blue backdrop bar (top/bottom edges let letters break out!)
+    fill_rect(buf, w, h, 14, 16, 392, 92, (34, 102, 200, 255))
+
+    # 2. Slanted brushstroke-style "STREET" (top) & "FIGHTER" (bottom)
+    #    Exact SNES SF2 Turbo gradient: hot pink/magenta -> bright gold/yellow!
     draw_slanted_bevel_text(
-        buf, w, h, "STREET", 32, 6, 6, 5, 0.28,
-        (255, 248, 120), (255, 165, 22), (210, 32, 18),
-        (24, 14, 28), (110, 16, 16),
+        buf, w, h, "STREET", 46, 6, 6, 5, 0.34,
+        (246, 68, 224), (252, 164, 118), (255, 244, 48),
+        (10, 10, 14), (0, 0, 0),
     )
     draw_slanted_bevel_text(
-        buf, w, h, "FIGHTER", 18, 42, 6, 5, 0.28,
-        (255, 248, 120), (255, 148, 18), (195, 24, 16),
-        (24, 14, 28), (105, 14, 14),
+        buf, w, h, "FIGHTER", 26, 50, 6, 6, 0.32,
+        (246, 68, 224), (252, 176, 98), (255, 246, 44),
+        (10, 10, 14), (0, 0, 0),
     )
 
-    # Giant overlapping classic red/gold "II" on the right side!
-    draw_slanted_bevel_text(
-        buf, w, h, "II", 308, 12, 8, 9, 0.20,
-        (255, 244, 160), (242, 72, 24), (156, 14, 18),
-        (255, 224, 72), (65, 10, 14),
-    )
+    # 3. Giant right-side Roman numeral "II" (2 crisp slanted pillars + connecting top/bottom bars)
+    ii_mask = set()
+    for py in range(20, 96):
+        shear = int((96 - py) * 0.22)
+        for pillar_x in (306, 336):
+            for dx in range(13):
+                ii_mask.add((pillar_x + dx + shear, py))
+    # Subtle top & bottom horizontal Roman serifs connecting both pillars
+    for py in range(20, 26):
+        shear = int((96 - py) * 0.22)
+        for px in range(298, 358):
+            ii_mask.add((px + shear, py))
+    for py in range(90, 96):
+        shear = int((96 - py) * 0.22)
+        for px in range(298, 358):
+            ii_mask.add((px + shear, py))
+    for px, py in ii_mask:
+        for ox in range(-2, 4):
+            for oy in range(-2, 4):
+                set_px(buf, w, h, px + ox, py + oy, (0, 0, 0, 255))
+    for px, py in ii_mask:
+        t = (py - 20) / 76.0
+        r = int(248 + (255 - 248) * t)
+        g = int(72 + (244 - 72) * t)
+        b = int(232 + (48 - 232) * t)
+        set_px(buf, w, h, px, py, (r, g, b, 255))
 
-    # Iconic slanted neon cyan/blue "TURBO" emblem underneath!
+    # 4. Iconic crimson-red brush slash behind "TURBO" cutting diagonally over the bottom of "II"
+    for sx in range(282, 396):
+        t = (sx - 282) / 114.0
+        sy_center = int(84 - t * 24)
+        thickness = max(3, int(11 * (1.0 - t * 0.55)))
+        for dy in range(-thickness, thickness + 1):
+            set_px(buf, w, h, sx, sy_center + dy + 2, (0, 0, 0, 255))
+            set_px(buf, w, h, sx, sy_center + dy, (224, 18, 16, 255))
+
+    # 5. Fiery crimson-red "TURBO" overlapping the bottom-right of "II"!
     draw_slanted_bevel_text(
-        buf, w, h, "TURBO", 96, 82, 6, 4, 0.34,
-        (235, 252, 255), (56, 212, 255), (28, 72, 220),
-        (215, 28, 155), (18, 12, 58),
+        buf, w, h, "TURBO", 282, 74, 4, 5, 0.36,
+        (255, 42, 28), (224, 16, 14), (156, 8, 10),
+        (12, 6, 8), (0, 0, 0),
     )
 
     write_png(os.path.join(ASSETS, "ui", "title_logo.png"), w, h, buf)
