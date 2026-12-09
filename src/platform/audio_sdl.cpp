@@ -59,6 +59,7 @@ void audio_set_bgm(AudioContext& ctx, BgmTrack track) {
         ctx.music = nullptr;
     }
     ctx.current_bgm = track;
+    ctx.current_stage_char = 255;
 
     const char* path = bgm_path(track);
     if (!path) {
@@ -68,6 +69,46 @@ void audio_set_bgm(AudioContext& ctx, BgmTrack track) {
     if (ctx.music) {
         const int loops = (track == BgmTrack::Intro || track == BgmTrack::Victory) ? 0 : -1;
         Mix_PlayMusic(ctx.music, loops);
+    }
+}
+
+void audio_set_stage_bgm(AudioContext& ctx, sf2::core::CharacterId stage_char) {
+    if (!ctx.initialized) {
+        return;
+    }
+    const uint8_t cid = static_cast<uint8_t>(stage_char);
+    if (ctx.current_bgm == BgmTrack::Fight && ctx.current_stage_char == cid) {
+        return;
+    }
+    Mix_HaltMusic();
+    if (ctx.music) {
+        Mix_FreeMusic(ctx.music);
+        ctx.music = nullptr;
+    }
+    ctx.current_bgm = BgmTrack::Fight;
+    ctx.current_stage_char = cid;
+
+    static constexpr const char* kStageThemes[12] = {
+        "assets/bgm/stage_ryu.wav",
+        "assets/bgm/stage_honda.wav",
+        "assets/bgm/stage_blanka.wav",
+        "assets/bgm/stage_guile.wav",
+        "assets/bgm/stage_ken.wav",
+        "assets/bgm/stage_chunli.wav",
+        "assets/bgm/stage_zangief.wav",
+        "assets/bgm/stage_dhalsim.wav",
+        "assets/bgm/stage_balrog.wav",
+        "assets/bgm/stage_vega.wav",
+        "assets/bgm/stage_sagat.wav",
+        "assets/bgm/stage_bison.wav"
+    };
+    const char* path = (cid < 12) ? kStageThemes[cid] : "assets/bgm/fight.wav";
+    ctx.music = Mix_LoadMUS(path);
+    if (!ctx.music) {
+        ctx.music = Mix_LoadMUS("assets/bgm/fight.wav");
+    }
+    if (ctx.music) {
+        Mix_PlayMusic(ctx.music, -1);
     }
 }
 

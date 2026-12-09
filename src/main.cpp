@@ -480,7 +480,7 @@ int main(int argc, char* argv[]) {
         if (state.round_phase == sf2::core::RoundPhase::Fight && (p1_pinch || p2_pinch)) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::FightPinch);
         } else {
-            sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Fight);
+            sf2::platform::audio_set_stage_bgm(audio, state.fighters[1].character);
         }
 
         if (poll.toggle_hitboxes) {

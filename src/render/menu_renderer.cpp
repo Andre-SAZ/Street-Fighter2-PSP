@@ -908,11 +908,16 @@ void render_vs_screen(
     SDL_SetRenderDrawColor(r, 255, 85, 85, 255);
     SDL_RenderDrawRect(r, &f2);
 
-    // Giant beveled VS emblem
-    SDL_SetRenderDrawColor(r, 130, 22, 18, 255);
-    draw_centered_text(r, "VS", 98, 7);
-    SDL_SetRenderDrawColor(r, 255, 220, 46, 255);
-    draw_centered_text(r, "VS", 95, 7);
+    // Authentic SNES flaming VS emblem extracted directly from the ROM!
+    if (menu.vs_emblem) {
+        SDL_Rect vs_dst{(sf2::core::kViewportWidth - 96) / 2, 76, 96, 96};
+        SDL_RenderCopy(r, menu.vs_emblem, nullptr, &vs_dst);
+    } else {
+        SDL_SetRenderDrawColor(r, 130, 22, 18, 255);
+        draw_centered_text(r, "VS", 98, 7);
+        SDL_SetRenderDrawColor(r, 255, 220, 46, 255);
+        draw_centered_text(r, "VS", 95, 7);
+    }
 
     // Names & flags
     draw_mini_flag(r, p1_char, 24, 200, 22, 14);
