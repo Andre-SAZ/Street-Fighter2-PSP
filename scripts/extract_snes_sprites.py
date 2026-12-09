@@ -45,8 +45,20 @@ FIGHTERS = {
 #  4: Crouch, 5: Jump, 6: StandPunch startup, 7: StandPunch active,
 #  8: CrouchKick active, 9: Hadouken, 10: Blockstun, 11: Hitstun,
 # 12: Knockdown, 13: StandKick / JumpKick, 14: Shoryuken, 15: Tatsumaki
-SHOTO_FRAME_MAP  = [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94]
-CHUNLI_FRAME_MAP = [0, 1, 3, 4, 10, 9, 25, 26, 102, 28, 52, 56, 66, 16, 18, 19]
+FIGHTER_FRAME_MAPS = {
+    "ryu":     [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94],
+    "ken":     [0, 2, 3, 5, 11, 8, 16, 17, 39, 88, 68, 54, 71, 29, 25, 94],
+    "chunli":  [0, 1, 3, 4, 10, 9, 25, 26, 102, 28, 52, 56, 66, 16, 18, 19],
+    "guile":   [0, 1, 3, 4, 8, 10, 18, 21, 49, 36, 77, 72, 91, 64, 32, 37],
+    "honda":   [0, 1, 2, 4, 10, 7, 22, 24, 18, 30, 11, 60, 62, 47, 57, 56],
+    "blanka":  [0, 1, 2, 4, 9, 10, 19, 14, 44, 52, 23, 65, 72, 39, 41, 53],
+    "zangief": [0, 1, 12, 13, 5, 7, 28, 29, 35, 32, 16, 18, 26, 33, 15, 57],
+    "dhalsim": [0, 1, 12, 13, 18, 19, 64, 65, 87, 58, 24, 27, 32, 85, 55, 103],
+    "bison":   [0, 1, 6, 7, 8, 5, 16, 18, 37, 41, 15, 13, 27, 34, 38, 45],
+    "sagat":   [0, 1, 2, 3, 9, 31, 16, 17, 24, 63, 13, 15, 29, 22, 45, 25],
+    "balrog":  [0, 1, 3, 4, 9, 8, 34, 36, 60, 40, 15, 13, 20, 37, 50, 40],
+    "vega":    [0, 1, 2, 3, 10, 5, 24, 25, 45, 38, 13, 15, 37, 79, 47, 52],
+}
 
 CELL_SIZE = 128
 SHEET_COLS = 4
@@ -185,12 +197,7 @@ def render_snes_frame(
 def extract_fighter_sheet(rom: bytes, name: str, out_path: str) -> None:
     info = FIGHTERS[name]
     pal = build_palette(rom, name)
-    if name in ("ryu", "ken"):
-        frame_map = SHOTO_FRAME_MAP
-    elif name == "chunli":
-        frame_map = CHUNLI_FRAME_MAP
-    else:
-        frame_map = list(range(16))
+    frame_map = FIGHTER_FRAME_MAPS.get(name, list(range(16)))
 
     sheet_w = CELL_SIZE * SHEET_COLS
     sheet_h = CELL_SIZE * SHEET_COLS
