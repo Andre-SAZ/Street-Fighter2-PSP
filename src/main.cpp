@@ -121,8 +121,8 @@ int main(int argc, char* argv[]) {
     auto load_match_assets = [&](sf2::core::CharacterId p1_id, sf2::core::CharacterId p2_id) {
         const auto& p1_prof = sf2::core::get_fighter_profile(p1_id);
         const auto& p2_prof = sf2::core::get_fighter_profile(p2_id);
-        // Use classic Dojo for World Tour sparring & Training; use opponent's country stage in Arcade!
-        const char* stage = (world_tour_spar || !arcade_mode)
+        // Use classic Dojo for World Tour sparring; use opponent's real SNES country stage in Arcade & VS Battle!
+        const char* stage = world_tour_spar
             ? "assets/stages/dojo.png"
             : p2_prof.stage_path;
         has_sprites = sf2::render::assets_load_match(
