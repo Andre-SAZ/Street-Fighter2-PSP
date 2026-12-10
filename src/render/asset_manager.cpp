@@ -1,4 +1,5 @@
 #include "render/asset_manager.h"
+#include "render/menu_renderer.h"
 
 #include <SDL2/SDL_image.h>
 #include <cstdlib>
@@ -37,11 +38,14 @@ bool assets_load_menu(MenuAssets& menu, SDL_Renderer* renderer) {
     menu.beaten_portraits = load_png_texture(renderer, "assets/ui/beaten_portraits.png");
     menu.vs_emblem        = load_png_texture(renderer, "assets/ui/vs_emblem.png");
     menu.capcom_logo      = load_png_texture(renderer, "assets/ui/capcom_logo.png");
-    menu.intro_city       = load_png_texture(renderer, "assets/ui/intro_city.png");
+    menu.arcade_font      = load_png_texture(renderer, "assets/ui/arcade_font.png");
+    menu.hud_atlas        = load_png_texture(renderer, "assets/ui/hud_atlas.png");
+    set_arcade_font_texture(menu.arcade_font);
     return (menu.title_logo != nullptr) && (menu.world_map != nullptr) && (menu.select_portraits != nullptr);
 }
 
 void assets_unload_menu(MenuAssets& menu) {
+    set_arcade_font_texture(nullptr);
     auto destroy = [](SDL_Texture*& t) {
         if (t) {
             SDL_DestroyTexture(t);
@@ -55,7 +59,8 @@ void assets_unload_menu(MenuAssets& menu) {
     destroy(menu.beaten_portraits);
     destroy(menu.vs_emblem);
     destroy(menu.capcom_logo);
-    destroy(menu.intro_city);
+    destroy(menu.arcade_font);
+    destroy(menu.hud_atlas);
     menu.img_initialized = false;
 }
 
@@ -198,14 +203,50 @@ bool assets_load_match(
         }
     };
     destroy(assets.stage);
+    destroy(assets.stage_b);
     destroy(assets.fighters[0]);
     destroy(assets.fighters[1]);
+    destroy(assets.fighters_ext[0]);
+    destroy(assets.fighters_ext[1]);
+    destroy(assets.fx_atlas);
+    destroy(assets.hud_atlas);
     destroy(assets.hadouken);
+    destroy(assets.bonus_props);
 
     assets.stage       = load_png_texture(renderer, stage_path);
-    assets.fighters[0] = load_png_texture(renderer, p1_sheet_path);
-    assets.fighters[1] = load_png_texture(renderer, p2_sheet_path);
-    assets.hadouken    = load_png_texture(renderer, "assets/fx/hadouken.png");
+    // Optional 2nd stage animation frame (<stage>_b.png) if present!
+    if (stage_path) {
+        char b_path[128] = {};
+        const char* dot = std::strrchr(stage_path, '.');
+        if (dot && static_cast<size_t>(dot - stage_path) < sizeof(b_path) - 8) {
+            const size_t base_len = static_cast<size_t>(dot - stage_path);
+            std::memcpy(b_path, stage_path, base_len);
+            std::snprintf(b_path + base_len, sizeof(b_path) - base_len, "_b.png");
+            assets.stage_b = load_png_texture(renderer, b_path);
+        }
+    }
+
+    auto load_ext = [&](const char* base_sheet) -> SDL_Texture* {
+        if (!base_sheet) return nullptr;
+        char ext_path[128] = {};
+        const char* dot = std::strrchr(base_sheet, '.');
+        if (dot && static_cast<size_t>(dot - base_sheet) < sizeof(ext_path) - 10) {
+            const size_t base_len = static_cast<size_t>(dot - base_sheet);
+            std::memcpy(ext_path, base_sheet, base_len);
+            std::snprintf(ext_path + base_len, sizeof(ext_path) - base_len, "_ext.png");
+            return load_png_texture(renderer, ext_path);
+        }
+        return nullptr;
+    };
+
+    assets.fighters[0]     = load_png_texture(renderer, p1_sheet_path);
+    assets.fighters[1]     = load_png_texture(renderer, p2_sheet_path);
+    assets.fighters_ext[0] = load_ext(p1_sheet_path);
+    assets.fighters_ext[1] = load_ext(p2_sheet_path);
+    assets.fx_atlas        = load_png_texture(renderer, "assets/fx/fx_atlas.png");
+    assets.hud_atlas       = load_png_texture(renderer, "assets/ui/hud_atlas.png");
+    assets.hadouken        = load_png_texture(renderer, "assets/fx/hadouken.png");
+    assets.bonus_props     = load_png_texture(renderer, "assets/fx/bonus_props.png");
 
     return (assets.fighters[0] != nullptr) && (assets.fighters[1] != nullptr);
 }
@@ -225,6 +266,10 @@ void assets_load_fighter_slot(
         SDL_DestroyTexture(assets.fighters[slot]);
         assets.fighters[slot] = nullptr;
     }
+    if (assets.fighters_ext[slot]) {
+        SDL_DestroyTexture(assets.fighters_ext[slot]);
+        assets.fighters_ext[slot] = nullptr;
+    }
     assets.fighters[slot] = load_png_texture(renderer, sheet_path);
 }
 
@@ -236,14 +281,15 @@ void assets_unload_match(MatchAssets& assets) {
         }
     };
     destroy(assets.stage);
+    destroy(assets.stage_b);
     destroy(assets.fighters[0]);
     destroy(assets.fighters[1]);
+    destroy(assets.fighters_ext[0]);
+    destroy(assets.fighters_ext[1]);
+    destroy(assets.fx_atlas);
+    destroy(assets.hud_atlas);
     destroy(assets.hadouken);
-
-    if (assets.img_initialized) {
-        IMG_Quit();
-        assets.img_initialized = false;
-    }
+    destroy(assets.bonus_props);
 }
 
 }  // namespace sf2::render

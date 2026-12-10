@@ -14,7 +14,8 @@ struct MenuAssets {
     SDL_Texture* beaten_portraits = nullptr;
     SDL_Texture* vs_emblem = nullptr;
     SDL_Texture* capcom_logo = nullptr;
-    SDL_Texture* intro_city = nullptr;
+    SDL_Texture* arcade_font = nullptr;
+    SDL_Texture* hud_atlas = nullptr;
     bool img_initialized = false;
 };
 
@@ -44,8 +45,13 @@ void intro_close(IntroPlayer& player);
 // to stay well within the PSP-1000 32 MB RAM budget.
 struct MatchAssets {
     SDL_Texture* stage = nullptr;
+    SDL_Texture* stage_b = nullptr;
     SDL_Texture* fighters[2] = {nullptr, nullptr};
+    SDL_Texture* fighters_ext[2] = {nullptr, nullptr};
+    SDL_Texture* fx_atlas = nullptr;
+    SDL_Texture* hud_atlas = nullptr;
     SDL_Texture* hadouken = nullptr;
+    SDL_Texture* bonus_props = nullptr;
     bool img_initialized = false;
 };
 

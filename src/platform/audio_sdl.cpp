@@ -45,6 +45,12 @@ bool audio_init(AudioContext& ctx) {
     ctx.sfx_ko           = Mix_LoadWAV("assets/sfx/ko.wav");
     ctx.sfx_menu_blip    = Mix_LoadWAV("assets/sfx/menu_blip.wav");
     ctx.sfx_menu_confirm = Mix_LoadWAV("assets/sfx/menu_confirm.wav");
+    static constexpr const char* kVox[8] = {
+        "assets/sfx/shoryuken.wav", "assets/sfx/tatsumaki.wav", "assets/sfx/sonic_boom.wav",
+        "assets/sfx/yoga_fire.wav", "assets/sfx/tiger.wav", "assets/sfx/you_win.wav",
+        "assets/sfx/you_lose.wav", "assets/sfx/perfect.wav"
+    };
+    for (int i = 0; i < 8; ++i) ctx.vox[i] = Mix_LoadWAV(kVox[i]);
 
     ctx.initialized = true;
     return true;
@@ -113,9 +119,14 @@ void audio_set_stage_bgm(AudioContext& ctx, sf2::core::CharacterId stage_char) {
     }
 }
 
-void audio_play_events(const AudioContext& ctx, uint16_t event_mask) {
+void audio_play_events(const AudioContext& ctx, uint32_t event_mask) {
     if (!ctx.initialized || event_mask == 0) {
         return;
+    }
+    for (int i = 0; i < 8; ++i) {
+        if ((event_mask & (1u << (11 + i))) && ctx.vox[i]) {
+            Mix_PlayChannel(-1, ctx.vox[i], 0);
+        }
     }
     if ((event_mask & sf2::core::kSfxWhiff) && ctx.sfx_whiff) {
         Mix_PlayChannel(-1, ctx.sfx_whiff, 0);
@@ -192,6 +203,7 @@ void audio_shutdown(AudioContext& ctx) {
     free_chunk(ctx.sfx_ko);
     free_chunk(ctx.sfx_menu_blip);
     free_chunk(ctx.sfx_menu_confirm);
+    for (auto& v : ctx.vox) free_chunk(v);
 
     if (ctx.initialized) {
         Mix_CloseAudio();

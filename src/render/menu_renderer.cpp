@@ -9,6 +9,8 @@ namespace sf2::render {
 
 namespace {
 
+SDL_Texture* g_arcade_font = nullptr;
+
 uint16_t get_glyph(char ch) {
     if (ch >= 'a' && ch <= 'z') {
         ch = static_cast<char>(ch - 'a' + 'A');
@@ -68,6 +70,22 @@ void draw_centered_text(SDL_Renderer* r, const char* text, int y, int scale) {
 }
 
 void draw_star(SDL_Renderer* r, int x, int y, bool filled) {
+    if (g_arcade_font) {
+        // Real SNES Capcom Turbo Star glyph ('%' = tile 0x0A25 in SNES VRAM!)
+        SDL_Rect src{5 * 8, 0, 8, 8};
+        SDL_Rect dst{x, y - 1, 10, 10};
+        if (filled) {
+            SDL_SetTextureColorMod(g_arcade_font, 255, 210, 48);
+            SDL_SetTextureAlphaMod(g_arcade_font, 255);
+        } else {
+            SDL_SetTextureColorMod(g_arcade_font, 70, 76, 98);
+            SDL_SetTextureAlphaMod(g_arcade_font, 170);
+        }
+        SDL_RenderCopy(r, g_arcade_font, &src, &dst);
+        SDL_SetTextureColorMod(g_arcade_font, 255, 255, 255);
+        SDL_SetTextureAlphaMod(g_arcade_font, 255);
+        return;
+    }
     if (filled) {
         SDL_SetRenderDrawColor(r, 255, 222, 42, 255);
     } else {
@@ -201,14 +219,90 @@ void draw_fighter_preview(SDL_Renderer* r, SDL_Texture* sheet, int x, int y, int
 
 }  // namespace
 
+void set_arcade_font_texture(SDL_Texture* font_tex) {
+    g_arcade_font = font_tex;
+}
+
 int measure_pixel_text(const char* text, int scale) {
+    if (!text) return 0;
     int len = 0;
     while (text[len] != '\0') ++len;
     if (len == 0) return 0;
+    if (g_arcade_font) {
+        const int adv = (scale <= 1) ? 6 : (4 * scale);
+        return len * adv;
+    }
     return len * (4 * scale) - scale;
 }
 
+void draw_tall_arcade_text(SDL_Renderer* r, const char* text, int x, int y, int scale) {
+    if (!text) return;
+    if (!g_arcade_font) {
+        draw_pixel_text(r, text, x, y, scale);
+        return;
+    }
+    uint8_t cr = 255, cg = 255, cb = 255, ca = 255;
+    SDL_GetRenderDrawColor(r, &cr, &cg, &cb, &ca);
+    SDL_SetTextureColorMod(g_arcade_font, cr, cg, cb);
+    SDL_SetTextureAlphaMod(g_arcade_font, ca);
+
+    const int gw = (scale <= 1) ? 8 : (4 * scale);
+    const int gh = (scale <= 1) ? 16 : (8 * scale);
+    int cursor_x = x;
+    for (int i = 0; text[i] != '\0'; ++i) {
+        char ch = text[i];
+        if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+        if (ch == '*') ch = '%';
+        if (ch > 0x20 && ch < 0x60) {
+            const int idx = static_cast<int>(ch) - 0x20;
+            // Check if tall 8x16 glyph exists (0..9, A..Z, ! " , - . : ?); else use 8x8 stretched cleanly
+            const bool has_tall =
+                (ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'Z') ||
+                ch == '!' || ch == '"' || ch == ',' || ch == '-' || ch == '.' || ch == ':' || ch == '?';
+            SDL_Rect src = has_tall
+                ? SDL_Rect{(idx % 16) * 8, 32 + (idx / 16) * 16, 8, 16}
+                : SDL_Rect{(idx % 16) * 8, (idx / 16) * 8, 8, 8};
+            SDL_Rect dst{cursor_x, y, gw, has_tall ? gh : (gh / 2)};
+            SDL_RenderCopy(r, g_arcade_font, &src, &dst);
+        }
+        cursor_x += gw;
+    }
+    SDL_SetTextureColorMod(g_arcade_font, 255, 255, 255);
+    SDL_SetTextureAlphaMod(g_arcade_font, 255);
+}
+
 void draw_pixel_text(SDL_Renderer* r, const char* text, int x, int y, int scale) {
+    if (!text) return;
+    if (g_arcade_font) {
+        if (scale >= 3) {
+            draw_tall_arcade_text(r, text, x, y, scale);
+            return;
+        }
+        uint8_t cr = 255, cg = 255, cb = 255, ca = 255;
+        SDL_GetRenderDrawColor(r, &cr, &cg, &cb, &ca);
+        SDL_SetTextureColorMod(g_arcade_font, cr, cg, cb);
+        SDL_SetTextureAlphaMod(g_arcade_font, ca);
+
+        const int gw = (scale <= 1) ? 6 : 8;
+        const int gh = (scale <= 1) ? 7 : 8;
+        int cursor_x = x;
+        for (int i = 0; text[i] != '\0'; ++i) {
+            char ch = text[i];
+            if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 'a' + 'A');
+            if (ch == '*') ch = '%';
+            if (ch > 0x20 && ch < 0x60) {
+                const int idx = static_cast<int>(ch) - 0x20;
+                SDL_Rect src{(idx % 16) * 8, (idx / 16) * 8, 8, 8};
+                SDL_Rect dst{cursor_x, y, gw, gh};
+                SDL_RenderCopy(r, g_arcade_font, &src, &dst);
+            }
+            cursor_x += gw;
+        }
+        SDL_SetTextureColorMod(g_arcade_font, 255, 255, 255);
+        SDL_SetTextureAlphaMod(g_arcade_font, 255);
+        return;
+    }
+
     int cursor_x = x;
     for (int i = 0; text[i] != '\0'; ++i) {
         const uint16_t bits = get_glyph(text[i]);
@@ -297,11 +391,7 @@ void render_intro_screen(
         shake_y = ((intro_frame % 3u) == 0u) ? 3 : -3;
     }
 
-    if (menu.intro_city) {
-        SDL_Rect src{0, scroll_y, 480, 272};
-        SDL_Rect dst{shake_x, shake_y, 480, 272};
-        SDL_RenderCopy(r, menu.intro_city, &src, &dst);
-    }
+    (void)menu;
 
     // Draw the two iconic SF2 intro street fighters while street is visible (scroll_y > 110)
     if (scroll_y > 110) {

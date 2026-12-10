@@ -9,7 +9,9 @@
 
 namespace sf2::render {
 
+void set_arcade_font_texture(SDL_Texture* font_tex);
 void draw_pixel_text(SDL_Renderer* r, const char* text, int x, int y, int scale);
+void draw_tall_arcade_text(SDL_Renderer* r, const char* text, int x, int y, int scale);
 int measure_pixel_text(const char* text, int scale);
 
 void render_intro_screen(

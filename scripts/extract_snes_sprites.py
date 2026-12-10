@@ -60,6 +60,17 @@ FIGHTER_FRAME_MAPS = {
     "vega":    [0, 1, 2, 3, 10, 5, 24, 25, 45, 38, 13, 15, 37, 79, 47, 52],
 }
 
+# Extended 16-frame sheets (<name>_ext.png -> engine slots 16..31):
+# 16 StandLP, 17 StandHP, 18 StandLK, 19 StandHK, 20 CrouchLP/MP, 21 CrouchHP,
+# 22 CrouchLK, 23 JumpPunch, 24 JumpFall, 25 JumpHK, 26 SpecialWindup,
+# 27 CrouchBlock, 28 AirKnockback, 29 GetUp, 30/31 WinPose
+# Only fighters with visually verified mappings are listed; others fall back to base sheet.
+FIGHTER_EXT_MAPS = {
+    "ryu": [18, 20, 37, 32, 27, 27, 40, 48, 7, 47, 86, 12, 58, 61, 73, 74],
+    "ken": [18, 20, 37, 32, 27, 27, 40, 48, 7, 47, 86, 12, 58, 61, 73, 74],
+}
+EXT_AERIAL = (7, 8, 9, 12)
+
 CELL_SIZE = 128
 SHEET_COLS = 4
 ANCHOR_X = 48
@@ -194,10 +205,11 @@ def render_snes_frame(
     return pixels, max_y
 
 
-def extract_fighter_sheet(rom: bytes, name: str, out_path: str) -> None:
+def extract_fighter_sheet(rom: bytes, name: str, out_path: str, frame_map=None, aerial=(5, 14, 15)) -> None:
     info = FIGHTERS[name]
     pal = build_palette(rom, name)
-    frame_map = FIGHTER_FRAME_MAPS.get(name, list(range(16)))
+    if frame_map is None:
+        frame_map = FIGHTER_FRAME_MAPS.get(name, list(range(16)))
 
     sheet_w = CELL_SIZE * SHEET_COLS
     sheet_h = CELL_SIZE * SHEET_COLS
@@ -212,7 +224,7 @@ def extract_fighter_sheet(rom: bytes, name: str, out_path: str) -> None:
         oy = (slot_idx // SHEET_COLS) * CELL_SIZE
 
         y_shift = ANCHOR_Y - max_y
-        if slot_idx in (5, 14, 15):  # Aerial poses (Jump, Shoryuken, Tatsumaki)
+        if slot_idx in aerial:  # Aerial poses
             y_shift -= 10
 
         for (gx, gy), rgba in pixels.items():
@@ -261,6 +273,9 @@ def main() -> int:
 
     for name in targets:
         extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}.png"))
+        if name in FIGHTER_EXT_MAPS:
+            extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}_ext.png"),
+                                  FIGHTER_EXT_MAPS[name], EXT_AERIAL)
     return 0
 
 

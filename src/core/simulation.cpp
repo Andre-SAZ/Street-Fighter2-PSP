@@ -228,9 +228,20 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
         }
     }
 
+    switch (def.id) {
+        case MoveId::Shoryuken: state.audio_events |= kVoxShoryuken; break;
+        case MoveId::Tatsumaki: state.audio_events |= kVoxTatsumaki; break;
+        case MoveId::SonicBoom: state.audio_events |= kVoxSonicBoom; break;
+        case MoveId::YogaFire:  state.audio_events |= kVoxYogaFire;  break;
+        case MoveId::TigerShot: state.audio_events |= kVoxTiger;     break;
+        default: break;
+    }
+
     if (!def.spawns_projectile) {
         if (def.motion != MotionType::None && def.motion != MotionType::CloseThrow) {
-            state.audio_events |= kSfxSpecial;
+            if (def.id != MoveId::Shoryuken && def.id != MoveId::Tatsumaki) {
+                state.audio_events |= kSfxSpecial;
+            }
         } else {
             state.audio_events |= kSfxWhiff;
         }
@@ -678,7 +689,7 @@ void apply_impact(
     // Spawn Hit / Block visual spark at midpoint between fighters
     state.spark_x = (atk.x + def.x) / 2;
     state.spark_y = def.y - to_fixed(def.crouching ? 34 : 52);
-    state.spark_type = blocked ? 2 : 1;
+    state.spark_type = blocked ? 2 : ((damage <= 55) ? 3 : 1);
     state.spark_timer = 10;
 
     const Fixed push_vel = (blocked ? block_pushback : hit_pushback) / 4;

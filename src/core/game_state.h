@@ -26,7 +26,7 @@ inline constexpr uint8_t kMaxProjectiles = 4;
 inline constexpr uint8_t kChargeRequiredFrames = 40;
 inline constexpr uint8_t kChargeReleaseWindow = 12;
 
-enum AudioEventBit : uint16_t {
+enum AudioEventBit : uint32_t {
     kSfxWhiff     = 1u << 0,
     kSfxHit       = 1u << 1,  // Heavy hit (default)
     kSfxBlock     = 1u << 2,
@@ -38,6 +38,14 @@ enum AudioEventBit : uint16_t {
     kSfxDizzy     = 1u << 8,
     kSfxFight     = 1u << 9,
     kSfxHitMed    = 1u << 10,
+    kVoxShoryuken = 1u << 11,
+    kVoxTatsumaki = 1u << 12,
+    kVoxSonicBoom = 1u << 13,
+    kVoxYogaFire  = 1u << 14,
+    kVoxTiger     = 1u << 15,
+    kVoxYouWin    = 1u << 16,
+    kVoxYouLose   = 1u << 17,
+    kVoxPerfect   = 1u << 18,
 };
 
 enum class RoundPhase : uint8_t {
@@ -129,7 +137,7 @@ struct ProjectileState {
 struct GameState {
     uint32_t frame = 0;
     uint16_t round_timer_frames = kRoundTimerFrames;
-    uint16_t audio_events = 0;  // Cleared every sim_step; read by platform audio layer
+    uint32_t audio_events = 0;  // Cleared every sim_step; read by platform audio layer
     uint8_t hitstop_frames = 0;
 
     // Best-of-3 match tracking
