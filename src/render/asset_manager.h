@@ -8,6 +8,7 @@ namespace sf2::render {
 
 struct MenuAssets {
     SDL_Texture* title_logo = nullptr;
+    SDL_Texture* title_logo_turbo = nullptr;
     SDL_Texture* title_cursor = nullptr;
     SDL_Texture* world_map = nullptr;
     SDL_Texture* select_portraits = nullptr;

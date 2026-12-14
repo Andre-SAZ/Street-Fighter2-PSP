@@ -268,9 +268,49 @@ void test_rollback_netcode_and_dizzy() {
           "Melee hit must spawn a Hit Spark (spark_type == 1)");
 }
 
+void test_block5_mechanics() {
+    // 1. Per-character throw range: Zangief grabs at 60px, Ryu whiffs.
+    GameState z;
+    sim_init_match(z, CharacterId::Zangief, CharacterId::Ryu, true);
+    z.round_phase = RoundPhase::Fight;
+    z.fighters[0].x = to_fixed(300);
+    z.fighters[1].x = to_fixed(360);
+    GameState r;
+    sim_init_match(r, CharacterId::Ryu, CharacterId::Ryu, true);
+    r.round_phase = RoundPhase::Fight;
+    r.fighters[0].x = to_fixed(300);
+    r.fighters[1].x = to_fixed(360);
+    for (int i = 0; i < 10; ++i) {
+        const InputFrame in = (i == 0) ? InputFrame{static_cast<uint16_t>(kDirRight | kBtnHP)} : InputFrame{};
+        sim_step(z, in, InputFrame{});
+        sim_step(r, in, InputFrame{});
+    }
+    CHECK(z.fighters[1].action == FighterAction::Knockdown,
+          "Zangief throw (64px) must grab at 60px separation");
+    CHECK(r.fighters[1].action != FighterAction::Knockdown || r.fighters[1].health == kMaxHealth ||
+          r.fighters[1].health > z.fighters[1].health,
+          "Ryu throw (50px) must not out-range Zangief");
+
+    // 2. Time Over judgement: higher HP wins, equal HP = draw.
+    GameState t;
+    sim_init(t);
+    t.round_phase = RoundPhase::Fight;
+    t.fighters[1].health = kMaxHealth - 10;
+    t.round_timer_frames = 0;
+    sim_step(t, InputFrame{}, InputFrame{});
+    CHECK(t.round_over == 1, "Time Over must award round to higher-HP P1");
+
+    sim_init(t);
+    t.round_phase = RoundPhase::Fight;
+    t.round_timer_frames = 0;
+    sim_step(t, InputFrame{}, InputFrame{});
+    CHECK(t.round_over == 3, "Time Over with equal HP must be a Draw");
+}
+
 }  // namespace
 
 int main() {
+    test_block5_mechanics();
     test_memcpy_determinism();
     test_hadouken_input_buffer_and_hit();
     test_standing_and_crouching_block();

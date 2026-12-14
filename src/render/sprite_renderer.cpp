@@ -52,9 +52,17 @@ int select_fighter_frame(const sf2::core::FighterState& f, bool has_ext_sheet) {
             return 4;
         case sf2::core::FighterAction::Attack: {
             const sf2::core::MoveDef& m = sf2::core::get_move_def(f.current_move);
-            const bool startup = (f.action_frame < m.startup_frames);
-            const bool active = (f.action_frame >= m.startup_frames) &&
-                                (f.action_frame < static_cast<uint16_t>(m.startup_frames + m.active_frames));
+            uint8_t eff_start = m.startup_frames;
+            if (m.motion == sf2::core::MotionType::None && !m.air_only) {
+                if (f.move_strength == 0) {
+                    eff_start = (m.startup_frames > 3) ? static_cast<uint8_t>(m.startup_frames - 2) : 3;
+                } else if (f.move_strength == 2 && !f.close_normal) {
+                    eff_start = static_cast<uint8_t>(m.startup_frames + 2);
+                }
+            }
+            const bool startup = (f.action_frame < eff_start);
+            const bool active = (f.action_frame >= eff_start) &&
+                                (f.action_frame < static_cast<uint16_t>(eff_start + m.active_frames));
             switch (f.current_move) {
                 case sf2::core::MoveId::Hadouken:
                 case sf2::core::MoveId::SonicBoom:

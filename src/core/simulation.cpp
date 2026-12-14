@@ -11,7 +11,42 @@ constexpr Fixed kJumpVelXForward  = fixed_from_fraction(13, 5);   //  2.60 px/fr
 constexpr Fixed kJumpVelXBack     = fixed_from_fraction(-11, 5);  // -2.20 px/frame
 constexpr Fixed kGravity          = fixed_from_fraction(5, 8);    //  0.625 px/frame^2
 constexpr Fixed kGroundFriction   = fixed_from_fraction(3, 4);    //  0.75 px/frame^2
-constexpr Fixed kThrowRange       = to_fixed(54);
+constexpr Fixed kCloseNormalRange = to_fixed(52);
+
+Fixed get_throw_range(CharacterId cid, MoveId mid) {
+    if (mid == MoveId::SpinningPiledriver) return to_fixed(76);
+    if (cid == CharacterId::Zangief) return to_fixed(64);
+    if (cid == CharacterId::Honda || cid == CharacterId::Blanka) return to_fixed(58);
+    return to_fixed(50);
+}
+
+uint8_t effective_startup(const FighterState& f, const MoveDef& m) {
+    if (m.motion != MotionType::None || m.air_only) return m.startup_frames;
+    if (f.move_strength == 0) {
+        return (m.startup_frames > 3) ? static_cast<uint8_t>(m.startup_frames - 2) : 3;
+    }
+    if (f.move_strength == 2 && !f.close_normal) {
+        return static_cast<uint8_t>(m.startup_frames + 2);
+    }
+    return m.startup_frames;
+}
+
+uint8_t effective_recovery(const FighterState& f, const MoveDef& m) {
+    if (m.motion != MotionType::None || m.air_only) return m.recovery_frames;
+    if (f.move_strength == 0) {
+        return (m.recovery_frames > 5) ? static_cast<uint8_t>(m.recovery_frames - 3) : 5;
+    }
+    if (f.move_strength == 2) {
+        return static_cast<uint8_t>(m.recovery_frames + 4);
+    }
+    return m.recovery_frames;
+}
+
+uint16_t effective_total_frames(const FighterState& f, const MoveDef& m) {
+    return static_cast<uint16_t>(effective_startup(f, m)) +
+           static_cast<uint16_t>(m.active_frames) +
+           static_cast<uint16_t>(effective_recovery(f, m));
+}
 
 constexpr int16_t kStandPushW = 34;
 constexpr int16_t kStandPushH = 74;
@@ -74,7 +109,7 @@ void reset_round_positions(GameState& state, bool skip_intro) {
     state.hitstop_frames = 0;
     state.round_over = 0;
     state.round_phase = skip_intro ? RoundPhase::Fight : RoundPhase::Intro;
-    state.phase_timer = skip_intro ? 0 : 75;
+    state.phase_timer = skip_intro ? 0 : 90;
 
     for (uint8_t i = 0; i < kMaxProjectiles; ++i) {
         state.projectiles[i] = ProjectileState{};
@@ -192,11 +227,14 @@ void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, co
 
 void start_move(GameState& state, FighterState& f, MoveId id) {
     const MoveDef& def = get_move_def(id);
+    const FighterState& opp = (&f == &state.fighters[0]) ? state.fighters[1] : state.fighters[0];
     f.action = FighterAction::Attack;
     f.action_frame = 0;
     f.current_move = id;
     f.move_hit_connected = false;
     f.crouching = def.requires_crouch;
+    f.close_normal = (def.motion == MotionType::None && !def.air_only &&
+                      abs_fixed(opp.x - f.x) <= kCloseNormalRange);
 
     // Detect 6-button strength (0=Light, 1=Medium, 2=Heavy)
     const InputFrame cur = f.input_buffer.get(0);
@@ -229,11 +267,13 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
     }
 
     switch (def.id) {
-        case MoveId::Shoryuken: state.audio_events |= kVoxShoryuken; break;
-        case MoveId::Tatsumaki: state.audio_events |= kVoxTatsumaki; break;
-        case MoveId::SonicBoom: state.audio_events |= kVoxSonicBoom; break;
-        case MoveId::YogaFire:  state.audio_events |= kVoxYogaFire;  break;
-        case MoveId::TigerShot: state.audio_events |= kVoxTiger;     break;
+        case MoveId::Shoryuken:     state.audio_events |= kVoxShoryuken; break;
+        case MoveId::Tatsumaki:     state.audio_events |= kVoxTatsumaki; break;
+        case MoveId::SonicBoom:     state.audio_events |= kVoxSonicBoom; break;
+        case MoveId::YogaFire:      state.audio_events |= kVoxYogaFire;  break;
+        case MoveId::TigerShot:     state.audio_events |= kVoxTiger;     break;
+        case MoveId::Kikoken:
+        case MoveId::LightningLegs: state.audio_events |= kVoxChunLi;    break;
         default: break;
     }
 
@@ -301,7 +341,8 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
             case MotionType::CloseThrow:
                 if (!special_only) {
                     const bool holding_horiz = (dir == 6 || dir == 4);
-                    const bool close_enough = abs_fixed(opp.x - f.x) <= kThrowRange;
+                    const Fixed range = get_throw_range(f.character, id);
+                    const bool close_enough = abs_fixed(opp.x - f.x) <= range;
                     if (holding_horiz && close_enough && is_grounded(opp) && !is_invulnerable(opp)) {
                         return id;
                     }
@@ -350,6 +391,11 @@ void update_fighter(GameState& state, uint8_t idx) {
     if (f.dizzy_meter > 0 && f.action != FighterAction::Hitstun && f.action != FighterAction::Dizzy) {
         f.dizzy_meter = (f.dizzy_meter > 2) ? static_cast<uint16_t>(f.dizzy_meter - 2) : 0;
     }
+    if (f.action == FighterAction::Idle || f.action == FighterAction::WalkForward ||
+        f.action == FighterAction::WalkBack || f.action == FighterAction::Crouch ||
+        f.action == FighterAction::Jump) {
+        f.redizzy_locked = false;
+    }
 
     // Dizzy state (stars overhead; mashing buttons/directions recovers faster!)
     if (f.action == FighterAction::Dizzy) {
@@ -386,11 +432,12 @@ void update_fighter(GameState& state, uint8_t idx) {
         }
         if (f.stun_frames == 0 && is_grounded(f)) {
             state.combo_count[1 - idx] = 0;
-            if (f.dizzy_meter >= 360) {
+            if (f.dizzy_meter >= 360 && !f.redizzy_locked) {
                 f.action = FighterAction::Dizzy;
                 f.action_frame = 0;
                 f.dizzy_frames = 110;
                 f.dizzy_meter = 0;
+                f.redizzy_locked = true;
                 f.vx = 0;
                 state.audio_events |= kSfxDizzy;
             } else {
@@ -435,9 +482,11 @@ void update_fighter(GameState& state, uint8_t idx) {
     if (f.action == FighterAction::Attack) {
         const MoveDef& move = get_move_def(f.current_move);
 
-        if (move.cancellable_into_special && f.move_hit_connected && is_grounded(f) &&
+        // CrouchHK sweep (strength 2) is non-cancellable; CrouchLK/MK and other cancellables cancel into specials!
+        const bool can_cancel = move.cancellable_into_special &&
+                                !(f.current_move == MoveId::CrouchKick && f.move_strength == 2);
+        if (can_cancel && f.move_hit_connected && is_grounded(f) &&
             state.round_phase == RoundPhase::Fight) {
-            // Light normals can also chain-cancel into another normal; all cancellables cancel into specials!
             const bool allow_chain = (f.move_strength == 0) && (move.motion == MotionType::None);
             const MoveId cancel_move = check_triggered_move(state, idx, !allow_chain, false);
             if (cancel_move != MoveId::None) {
@@ -452,14 +501,15 @@ void update_fighter(GameState& state, uint8_t idx) {
             state.audio_events |= kSfxHadouken;
         }
 
+        const uint8_t eff_startup = effective_startup(f, move);
         const bool horizontal_rush =
             (f.current_move == MoveId::Tatsumaki ||
              f.current_move == MoveId::SumoHeadbutt ||
              f.current_move == MoveId::RollingAttack ||
              f.current_move == MoveId::DashStraight ||
              f.current_move == MoveId::PsychoCrusher) &&
-            (f.action_frame >= move.startup_frames) &&
-            (f.action_frame < static_cast<uint16_t>(move.startup_frames + move.active_frames));
+            (f.action_frame >= eff_startup) &&
+            (f.action_frame < static_cast<uint16_t>(eff_startup + move.active_frames));
 
         if (horizontal_rush) {
             f.vy = 0;
@@ -485,7 +535,7 @@ void update_fighter(GameState& state, uint8_t idx) {
             }
         }
 
-        if (f.action_frame >= move.total_frames() && is_grounded(f)) {
+        if (f.action_frame >= effective_total_frames(f, move) && is_grounded(f)) {
             f.current_move = MoveId::None;
             f.move_hit_connected = false;
             f.action = FighterAction::Idle;
@@ -635,15 +685,20 @@ void resolve_pushboxes_and_camera(GameState& state) {
     state.camera_x = cam;
 }
 
-bool can_block_hit(const FighterState& defender, HitHeight height, bool unblockable) {
+bool can_block_hit(const FighterState& attacker, const FighterState& defender, HitHeight height, bool unblockable) {
     if (unblockable || !is_grounded(defender)) return false;
     if (defender.action == FighterAction::Attack ||
         defender.action == FighterAction::Hitstun ||
-        defender.action == FighterAction::Knockdown) {
+        defender.action == FighterAction::Knockdown ||
+        defender.action == FighterAction::Dizzy) {
         return false;
     }
 
-    const uint8_t dir = to_numpad_dir(defender.input_buffer.get(0), defender.facing);
+    // Authentic SF2 cross-up guard check: block direction is relative to attacker's actual X position!
+    const int8_t guard_facing = (attacker.x > defender.x)
+        ? 1
+        : ((attacker.x < defender.x) ? -1 : defender.facing);
+    const uint8_t dir = to_numpad_dir(defender.input_buffer.get(0), guard_facing);
     const bool holding_stand_back = (dir == 4);
     const bool holding_crouch_back = (dir == 1);
 
@@ -674,7 +729,7 @@ void apply_impact(
     FighterState& atk = state.fighters[attacker_idx];
     FighterState& def = state.fighters[defender_idx];
 
-    const bool blocked = can_block_hit(def, height, unblockable);
+    const bool blocked = can_block_hit(atk, def, height, unblockable);
     int8_t push_dir = (def.x >= atk.x) ? 1 : -1;
 
     // Back-Throw side swap: holding Back during a Close Throw tosses defender behind attacker!
@@ -725,7 +780,8 @@ void apply_impact(
         if (def.action == FighterAction::Dizzy) {
             def.dizzy_frames = 0;
             def.dizzy_meter = 0;
-        } else {
+            def.redizzy_locked = true;
+        } else if (!def.redizzy_locked) {
             def.dizzy_meter = static_cast<uint16_t>(def.dizzy_meter + damage);
         }
 
@@ -757,7 +813,7 @@ void apply_impact(
         def.action_frame = 0;
         def.stun_frames = 0;
         def.knockdown_frames = 255;
-        state.audio_events |= kSfxKo;
+        state.audio_events |= (def.character == CharacterId::ChunLi) ? kVoxKoFemale : kSfxKo;
     }
 }
 
@@ -825,21 +881,32 @@ void resolve_combat_hits(GameState& state) {
         const MoveDef& move = get_move_def(atk.current_move);
         atk.move_hit_connected = true;
 
-        // 6-button Light/Medium/Heavy damage scaling for normals
+        // 6-button Light/Medium/Heavy damage, stun & sweep knockdown scaling for normals
         uint16_t scaled_dmg = move.damage;
+        uint8_t scaled_hitstun = move.hitstun;
+        uint8_t scaled_blockstun = move.blockstun;
+        bool causes_kd = move.causes_knockdown;
         if (move.motion == MotionType::None) {
             if (atk.move_strength == 0) {
                 scaled_dmg = static_cast<uint16_t>((move.damage * 3u) / 4u);
+                scaled_hitstun = (move.hitstun > 4) ? static_cast<uint8_t>(move.hitstun - 3) : move.hitstun;
+                scaled_blockstun = (move.blockstun > 3) ? static_cast<uint8_t>(move.blockstun - 2) : move.blockstun;
             } else if (atk.move_strength == 2) {
                 scaled_dmg = static_cast<uint16_t>((move.damage * 5u) / 4u);
+                scaled_hitstun = static_cast<uint8_t>(move.hitstun + 3);
+                scaled_blockstun = static_cast<uint8_t>(move.blockstun + 2);
+            }
+            // Only Heavy CrouchKick (CrouchHK sweep) causes knockdown; CrouchLK/MK leave foe standing for combos!
+            if (atk.current_move == MoveId::CrouchKick) {
+                causes_kd = (atk.move_strength == 2);
             }
         }
 
         apply_impact(
             state, atk_idx, static_cast<uint8_t>(1 - atk_idx),
-            scaled_dmg, move.chip_damage, move.hitstun, move.blockstun, move.hitstop,
+            scaled_dmg, move.chip_damage, scaled_hitstun, scaled_blockstun, move.hitstop,
             move.hit_pushback, move.block_pushback, move.hit_height,
-            false, move.causes_knockdown, move.unblockable
+            false, causes_kd, move.unblockable
         );
     }
 
@@ -912,6 +979,13 @@ void evaluate_round_end(GameState& state) {
         } else {
             state.round_phase = RoundPhase::RoundEnd;
             state.phase_timer = 75;
+            if (state.perfect_round) {
+                state.audio_events |= kVoxPerfect;
+            } else if (state.round_over == 1) {
+                state.audio_events |= kVoxYouWin;
+            } else if (state.round_over == 2) {
+                state.audio_events |= kVoxYouLose;
+            }
         }
     }
 }
@@ -948,8 +1022,13 @@ void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
     // Round phase transitions
     if (state.round_phase == RoundPhase::Intro) {
         if (state.phase_timer == 89u) {
-            // Trigger authentic SNES "ROUND ONE... FIGHT!" announcer at start of Round Intro!
-            state.audio_events |= kSfxFight;
+            if (state.round_number == 1) {
+                state.audio_events |= kSfxFight;
+            } else if (state.round_number == 2) {
+                state.audio_events |= kVoxRound2;
+            } else {
+                state.audio_events |= kVoxFinalRound;
+            }
         }
         if (state.phase_timer > 0) --state.phase_timer;
         if (state.phase_timer == 0) {
@@ -965,6 +1044,13 @@ void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {
         if (state.phase_timer == 0) {
             state.round_phase = RoundPhase::RoundEnd;
             state.phase_timer = 75;
+            if (state.perfect_round) {
+                state.audio_events |= kVoxPerfect;
+            } else if (state.round_over == 1) {
+                state.audio_events |= kVoxYouWin;
+            } else if (state.round_over == 2) {
+                state.audio_events |= kVoxYouLose;
+            }
         }
         // Classic SF2 slow-motion K.O.: step physics 1 out of every 3 frames!
         if ((state.frame % 3) != 0) {
@@ -1046,16 +1132,29 @@ bool sim_get_active_hitbox(const FighterState& f, Rect& out_box) {
     if (move.spawns_projectile || move.active_frames == 0) {
         return false;
     }
-    const uint16_t active_start = move.startup_frames;
-    const uint16_t active_end = static_cast<uint16_t>(move.startup_frames + move.active_frames);
+    const uint16_t active_start = effective_startup(f, move);
+    const uint16_t active_end = static_cast<uint16_t>(active_start + move.active_frames);
     if (f.action_frame < active_start || f.action_frame >= active_end) {
         return false;
+    }
+    int16_t box_w = move.hitbox.w;
+    if (move.motion == MotionType::None && !move.air_only) {
+        if (f.move_strength == 0 && box_w > 24) {
+            box_w = static_cast<int16_t>(box_w - 6);
+        } else if (f.move_strength == 2 && !f.close_normal) {
+            box_w = static_cast<int16_t>(box_w + 10);
+        }
+        // Dhalsim stretching Yoga limbs on Far Medium / Far Heavy normals!
+        if (f.character == CharacterId::Dhalsim && !f.close_normal) {
+            if (f.move_strength == 1) box_w = static_cast<int16_t>(box_w + 28);
+            else if (f.move_strength == 2) box_w = static_cast<int16_t>(box_w + 48);
+        }
     }
     out_box = make_box_relative(
         f.x, f.y, f.facing,
         move.hitbox.off_x,
         move.hitbox.off_y,
-        move.hitbox.w,
+        box_w,
         move.hitbox.h
     );
     return true;

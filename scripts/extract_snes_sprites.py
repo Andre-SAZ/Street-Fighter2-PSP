@@ -26,18 +26,18 @@ PAL_KEN_BASE = 0x0FC2E0
 # All 12 fighters' verified DMA (Bank 0x04), OAM (Bank 0x0E..0x0F), and EXACT In-Game P1 Palettes (Bank 0x0F).
 # Note: Capcom's internal ROM order for the 4 bosses uses Japanese names (8=Bison, 9=Sagat, 10=Balrog, 11=Vega).
 FIGHTERS = {
-    "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC5E0},
-    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC680},
-    "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC220},
-    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC780},
-    "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC800},
-    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC880},
-    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC900},
-    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC980},
-    "bison":   {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC9E0},
-    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FCBA0},
-    "balrog":  {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FCC20},
-    "vega":    {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FCCA0},
+    "ryu":     {"dma": 0x040043, "oam": 0x0E0000, "pal": 0x0FC5E0, "pal_p2": 0x0FC5C0},
+    "honda":   {"dma": 0x040995, "oam": 0x0E1BEA, "pal": 0x0FC680, "pal_p2": 0x0FC660},
+    "blanka":  {"dma": 0x040D2F, "oam": 0x0E3C1F, "pal": 0x0FC700, "pal_p2": 0x0FC720},
+    "guile":   {"dma": 0x04121C, "oam": 0x0E570F, "pal": 0x0FC780, "pal_p2": 0x0FC760},
+    "ken":     {"dma": 0x040043, "oam": 0x0E7763, "pal": 0x0FC800, "pal_p2": 0x0FC7E0},
+    "chunli":  {"dma": 0x0415B6, "oam": 0x0E951A, "pal": 0x0FC880, "pal_p2": 0x0FC8A0},
+    "zangief": {"dma": 0x041AEC, "oam": 0x0EB394, "pal": 0x0FC900, "pal_p2": 0x0FC8E0},
+    "dhalsim": {"dma": 0x041E58, "oam": 0x0ED879, "pal": 0x0FC980, "pal_p2": 0x0FC9A0},
+    "bison":   {"dma": 0x0422FC, "oam": 0x0EFA11, "pal": 0x0FC9E0, "pal_p2": 0x0FCA00},
+    "sagat":   {"dma": 0x04259A, "oam": 0x0F1574, "pal": 0x0FCBA0, "pal_p2": 0x0FCB80},
+    "balrog":  {"dma": 0x0428CF, "oam": 0x0F2CAA, "pal": 0x0FCC20, "pal_p2": 0x0FCC00},
+    "vega":    {"dma": 0x042D67, "oam": 0x0F4905, "pal": 0x0FCCA0, "pal_p2": 0x0FCCC0},
 }
 
 # 16-frame Shoto mapping (4x4 grid of 128x128 = 512x512):
@@ -63,11 +63,20 @@ FIGHTER_FRAME_MAPS = {
 # Extended 16-frame sheets (<name>_ext.png -> engine slots 16..31):
 # 16 StandLP, 17 StandHP, 18 StandLK, 19 StandHK, 20 CrouchLP/MP, 21 CrouchHP,
 # 22 CrouchLK, 23 JumpPunch, 24 JumpFall, 25 JumpHK, 26 SpecialWindup,
-# 27 CrouchBlock, 28 AirKnockback, 29 GetUp, 30/31 WinPose
-# Only fighters with visually verified mappings are listed; others fall back to base sheet.
+# 27 CrouchBlock, 28 AirKnockback, 29 GetUp, 30/31 WinPose (all 12 visually verified!)
 FIGHTER_EXT_MAPS = {
-    "ryu": [18, 20, 37, 32, 27, 27, 40, 48, 7, 47, 86, 12, 58, 61, 73, 74],
-    "ken": [18, 20, 37, 32, 27, 27, 40, 48, 7, 47, 86, 12, 58, 61, 73, 74],
+    "ryu":     [18, 20, 37, 32, 27, 27, 40, 48,  7, 47, 86, 12, 58, 61, 73, 74],
+    "ken":     [18, 20, 37, 32, 27, 27, 40, 48,  7, 47, 86, 12, 58, 61, 73, 74],
+    "chunli":  [23, 26, 69, 70, 37, 38, 80, 40, 8, 82, 25, 53, 65, 63, 32, 33],
+    "guile":   [23, 39, 59, 68, 48, 57, 40, 26,  6, 98, 35, 12, 84, 85, 87, 92],
+    "honda":   [23, 39, 46, 47, 35, 36, 68, 43,  8, 91, 40, 11, 61, 63, 51, 57],
+    "blanka":  [17, 23, 37, 39, 26, 29, 46, 32, 30, 50, 51, 11, 71, 74, 59, 60],
+    "zangief": [16, 32, 48, 49, 41, 62, 71,  8,  9, 108, 59, 10, 24, 67,  3, 15],
+    "dhalsim": [65, 60, 75, 79, 67, 68, 89, 71, 20, 90, 91, 24, 31, 33, 42, 44],
+    "bison":   [17, 29, 72, 34, 35, 36, 78, 43, 38, 85, 42, 10, 30, 24, 54, 55],
+    "sagat":   [61, 17, 21, 23, 18, 19, 59, 32, 33, 25, 66, 12, 27, 26, 36, 41],
+    "balrog":  [33, 40, 35, 47, 59, 60, 56, 54,  8, 72, 68, 11, 24, 21, 26, 42],
+    "vega":    [77, 25, 58, 79, 82, 23, 80, 59,  6, 42, 17, 12, 36, 43, 30, 48],
 }
 EXT_AERIAL = (7, 8, 9, 12)
 
@@ -114,8 +123,9 @@ def scale_bgr555(w: int, factor: float) -> int:
     return r | (g << 5) | (b << 10)
 
 
-def build_palette(rom: bytes, name: str) -> list[tuple[int, int, int, int]]:
-    words = struct.unpack_from("<16H", rom, FIGHTERS[name]["pal"])
+def build_palette(rom: bytes, name: str, alt_p2: bool = False) -> list[tuple[int, int, int, int]]:
+    key = "pal_p2" if (alt_p2 and "pal_p2" in FIGHTERS[name]) else "pal"
+    words = struct.unpack_from("<16H", rom, FIGHTERS[name][key])
     return [bgr555_to_rgba(w, i == 0) for i, w in enumerate(words)]
 
 
@@ -205,9 +215,9 @@ def render_snes_frame(
     return pixels, max_y
 
 
-def extract_fighter_sheet(rom: bytes, name: str, out_path: str, frame_map=None, aerial=(5, 14, 15)) -> None:
+def extract_fighter_sheet(rom: bytes, name: str, out_path: str, frame_map=None, aerial=(5, 14, 15), alt_p2: bool = False) -> None:
     info = FIGHTERS[name]
-    pal = build_palette(rom, name)
+    pal = build_palette(rom, name, alt_p2=alt_p2)
     if frame_map is None:
         frame_map = FIGHTER_FRAME_MAPS.get(name, list(range(16)))
 
@@ -273,9 +283,12 @@ def main() -> int:
 
     for name in targets:
         extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}.png"))
+        extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}_p2.png"), alt_p2=True)
         if name in FIGHTER_EXT_MAPS:
             extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}_ext.png"),
                                   FIGHTER_EXT_MAPS[name], EXT_AERIAL)
+            extract_fighter_sheet(rom, name, os.path.join(ASSETS, "fighters", f"{name}_p2_ext.png"),
+                                  FIGHTER_EXT_MAPS[name], EXT_AERIAL, alt_p2=True)
     return 0
 
 

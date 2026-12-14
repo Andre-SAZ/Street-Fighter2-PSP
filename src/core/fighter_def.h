@@ -14,6 +14,7 @@ struct FighterProfile {
     const char* name = "RYU";
     const char* country = "JAPAN";
     const char* sheet_path = "assets/fighters/ryu.png";
+    const char* sheet_p2_path = "assets/fighters/ryu_p2.png";
     const char* stage_path = "assets/stages/ryu.png";
     const char* win_quote = "YOU MUST DEFEAT SHENG LONG TO STAND A CHANCE!";
 
@@ -34,7 +35,7 @@ struct FighterProfile {
 
 inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterId::Count)] = {
     FighterProfile{
-        CharacterId::Ryu, "RYU", "JAPAN", "assets/fighters/ryu.png", "assets/stages/ryu.png",
+        CharacterId::Ryu, "RYU", "JAPAN", "assets/fighters/ryu.png", "assets/fighters/ryu_p2.png", "assets/stages/ryu.png",
         "YOU MUST DEFEAT SHENG LONG TO STAND A CHANCE!",
         252, 86, 232, 236, 245,
         fixed_from_fraction(5, 2), fixed_from_fraction(9, 5), to_fixed(-11), 1000,
@@ -43,7 +44,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::JumpKick, MoveId::JumpPunch }
     },
     FighterProfile{
-        CharacterId::Honda, "E.HONDA", "JAPAN", "assets/fighters/honda.png", "assets/stages/honda.png",
+        CharacterId::Honda, "E.HONDA", "JAPAN", "assets/fighters/honda.png", "assets/fighters/honda_p2.png", "assets/stages/honda.png",
         "CAN ANYONE STOP MY HUNDRED HAND SLAP?",
         260, 58, 72, 138, 215,
         fixed_from_fraction(11, 5), fixed_from_fraction(8, 5), to_fixed(-10), 1120,
@@ -52,7 +53,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Blanka, "BLANKA", "BRAZIL", "assets/fighters/blanka.png", "assets/stages/blanka.png",
+        CharacterId::Blanka, "BLANKA", "BRAZIL", "assets/fighters/blanka.png", "assets/fighters/blanka_p2.png", "assets/stages/blanka.png",
         "SEEING YOU IN ACTION IS A JOKE!",
         316, 108, 72, 198, 68,
         fixed_from_fraction(13, 5), fixed_from_fraction(2, 1), fixed_from_fraction(-57, 5), 1020,
@@ -61,7 +62,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Guile, "GUILE", "U.S.A.", "assets/fighters/guile.png", "assets/stages/guile.png",
+        CharacterId::Guile, "GUILE", "U.S.A.", "assets/fighters/guile.png", "assets/fighters/guile_p2.png", "assets/stages/guile.png",
         "GO HOME AND BE A FAMILY MAN!",
         290, 48, 76, 148, 72,
         fixed_from_fraction(12, 5), fixed_from_fraction(19, 10), to_fixed(-11), 1050,
@@ -70,7 +71,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::JumpPunch, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Ken, "KEN", "U.S.A.", "assets/fighters/ken.png", "assets/stages/ken.png",
+        CharacterId::Ken, "KEN", "U.S.A.", "assets/fighters/ken.png", "assets/fighters/ken_p2.png", "assets/stages/ken.png",
         "ATTACK ME IF YOU DARE! I WILL CRUSH YOU!",
         328, 38, 218, 52, 56,
         fixed_from_fraction(27, 10), fixed_from_fraction(19, 10), to_fixed(-11), 1000,
@@ -79,7 +80,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::JumpKick, MoveId::JumpPunch }
     },
     FighterProfile{
-        CharacterId::ChunLi, "CHUN-LI", "CHINA", "assets/fighters/chunli.png", "assets/stages/chunli.png",
+        CharacterId::ChunLi, "CHUN-LI", "CHINA", "assets/fighters/chunli.png", "assets/fighters/chunli_p2.png", "assets/stages/chunli.png",
         "I AM THE STRONGEST WOMAN IN THE WORLD!",
         226, 44, 56, 128, 228,
         fixed_from_fraction(31, 10), fixed_from_fraction(23, 10), fixed_from_fraction(-59, 5), 950,
@@ -88,7 +89,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::JumpPunch, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Zangief, "ZANGIEF", "U.S.S.R.", "assets/fighters/zangief.png", "assets/stages/zangief.png",
+        CharacterId::Zangief, "ZANGIEF", "U.S.S.R.", "assets/fighters/zangief.png", "assets/fighters/zangief_p2.png", "assets/stages/zangief.png",
         "NEXT TIME WE MEET I AM GONNA BREAK YOUR ARMS!",
         176, 48, 205, 48, 42,
         fixed_from_fraction(19, 10), fixed_from_fraction(3, 2), to_fixed(-10), 1200,
@@ -97,7 +98,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Dhalsim, "DHALSIM", "INDIA", "assets/fighters/dhalsim.png", "assets/stages/dhalsim.png",
+        CharacterId::Dhalsim, "DHALSIM", "INDIA", "assets/fighters/dhalsim.png", "assets/fighters/dhalsim_p2.png", "assets/stages/dhalsim.png",
         "NOW YOU HAVE REALIZED THE INNER MYSTERIES OF YOGA!",
         180, 84, 232, 168, 52,
         fixed_from_fraction(9, 5), fixed_from_fraction(8, 5), fixed_from_fraction(-52, 5), 960,
@@ -106,7 +107,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Balrog, "BALROG", "U.S.A.", "assets/fighters/balrog.png", "assets/stages/balrog.png",
+        CharacterId::Balrog, "BALROG", "U.S.A.", "assets/fighters/balrog.png", "assets/fighters/balrog_p2.png", "assets/stages/balrog.png",
         "HEY! WHAT HAPPENED? I AM NOT THROUGH WITH YOU YET!",
         334, 74, 54, 92, 185,
         fixed_from_fraction(26, 10), fixed_from_fraction(2, 1), to_fixed(-11), 1100,
@@ -115,7 +116,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Sagat, "SAGAT", "THAILAND", "assets/fighters/sagat.png", "assets/stages/sagat.png",
+        CharacterId::Sagat, "SAGAT", "THAILAND", "assets/fighters/sagat.png", "assets/fighters/sagat_p2.png", "assets/stages/sagat.png",
         "YOU ARE NOT A WARRIOR! YOU ARE A BEGINNER!",
         220, 102, 224, 154, 48,
         fixed_from_fraction(23, 10), fixed_from_fraction(9, 5), to_fixed(-11), 1120,
@@ -124,7 +125,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::JumpPunch, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Vega, "VEGA", "SPAIN", "assets/fighters/vega.png", "assets/stages/vega.png",
+        CharacterId::Vega, "VEGA", "SPAIN", "assets/fighters/vega.png", "assets/fighters/vega_p2.png", "assets/stages/vega.png",
         "HANDSOME FIGHTERS NEVER LOSE BATTLES!",
         130, 38, 220, 72, 152,
         fixed_from_fraction(32, 10), fixed_from_fraction(12, 5), fixed_from_fraction(-60, 5), 960,
@@ -133,7 +134,7 @@ inline constexpr FighterProfile kFighterProfiles[static_cast<uint8_t>(CharacterI
           MoveId::None, MoveId::None }
     },
     FighterProfile{
-        CharacterId::Bison, "M.BISON", "THAILAND", "assets/fighters/bison.png", "assets/stages/bison.png",
+        CharacterId::Bison, "M.BISON", "THAILAND", "assets/fighters/bison.png", "assets/fighters/bison_p2.png", "assets/stages/bison.png",
         "GET LOST! YOU CANNOT COMPARE WITH MY POWERS!",
         220, 102, 188, 32, 46,
         fixed_from_fraction(29, 10), fixed_from_fraction(11, 5), fixed_from_fraction(-56, 5), 1140,

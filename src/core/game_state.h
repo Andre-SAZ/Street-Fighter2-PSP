@@ -43,9 +43,13 @@ enum AudioEventBit : uint32_t {
     kVoxSonicBoom = 1u << 13,
     kVoxYogaFire  = 1u << 14,
     kVoxTiger     = 1u << 15,
-    kVoxYouWin    = 1u << 16,
-    kVoxYouLose   = 1u << 17,
-    kVoxPerfect   = 1u << 18,
+    kVoxYouWin     = 1u << 16,
+    kVoxYouLose    = 1u << 17,
+    kVoxPerfect    = 1u << 18,
+    kVoxRound2     = 1u << 19,
+    kVoxFinalRound = 1u << 20,
+    kVoxKoFemale   = 1u << 21,
+    kVoxChunLi     = 1u << 22,
 };
 
 enum class RoundPhase : uint8_t {
@@ -87,6 +91,8 @@ struct FighterState {
     uint8_t move_strength = 1;  // 0 = Light, 1 = Medium, 2 = Heavy
     bool move_hit_connected = false;
     bool crouching = false;
+    bool close_normal = false;
+    bool redizzy_locked = false;
     uint8_t stun_frames = 0;
     uint8_t knockdown_frames = 0;
     uint8_t wakeup_invuln = 0;

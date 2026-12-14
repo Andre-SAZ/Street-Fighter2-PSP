@@ -32,6 +32,7 @@ bool assets_load_menu(MenuAssets& menu, SDL_Renderer* renderer) {
         menu.img_initialized = true;
     }
     menu.title_logo       = load_png_texture(renderer, "assets/ui/title_logo.png");
+    menu.title_logo_turbo = load_png_texture(renderer, "assets/ui/title_logo_turbo.png");
     menu.title_cursor     = load_png_texture(renderer, "assets/ui/title_cursor.png");
     menu.world_map        = load_png_texture(renderer, "assets/ui/world_map.png");
     menu.select_portraits = load_png_texture(renderer, "assets/ui/select_portraits.png");
@@ -53,6 +54,7 @@ void assets_unload_menu(MenuAssets& menu) {
         }
     };
     destroy(menu.title_logo);
+    destroy(menu.title_logo_turbo);
     destroy(menu.title_cursor);
     destroy(menu.world_map);
     destroy(menu.select_portraits);

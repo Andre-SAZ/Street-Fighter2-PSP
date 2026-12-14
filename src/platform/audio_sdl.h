@@ -10,9 +10,13 @@ enum class BgmTrack : uint8_t {
     None = 0,
     Intro,
     Menu,
+    Vs,
     Fight,
     FightPinch,
-    Victory
+    Victory,
+    Continue,
+    Bonus,
+    Ending
 };
 
 struct AudioContext {
@@ -34,7 +38,7 @@ struct AudioContext {
     Mix_Chunk* sfx_ko = nullptr;
     Mix_Chunk* sfx_menu_blip = nullptr;
     Mix_Chunk* sfx_menu_confirm = nullptr;
-    Mix_Chunk* vox[8] = {};
+    Mix_Chunk* vox[12] = {};
 };
 
 bool audio_init(AudioContext& ctx);
@@ -43,6 +47,8 @@ void audio_set_stage_bgm(AudioContext& ctx, sf2::core::CharacterId stage_char);
 void audio_play_events(const AudioContext& ctx, uint32_t event_mask);
 void audio_play_menu_blip(const AudioContext& ctx);
 void audio_play_menu_confirm(const AudioContext& ctx);
+void audio_play_bgm_test(AudioContext& ctx, int track_idx);
+void audio_play_se_test(const AudioContext& ctx, int se_idx);
 void audio_shutdown(AudioContext& ctx);
 
 }  // namespace sf2::platform
