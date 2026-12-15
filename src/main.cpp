@@ -9,7 +9,8 @@
 #include "render/debug_renderer.h"
 #include "render/menu_renderer.h"
 #include "render/sprite_renderer.h"
-#include "world_tour/world_tour.h"
+#include "scene/scene_manager.h"
+#include "world/world_state.h"
 
 #include <SDL2/SDL.h>
 #include <cstdint>
@@ -18,7 +19,7 @@ namespace {
 
 constexpr int kMaxFrameSkip = 4;
 
-enum class Scene : uint8_t {
+enum class MenuSubScene : uint8_t {
     Intro = 0,
     Title,
     Options,
@@ -26,12 +27,10 @@ enum class Scene : uint8_t {
     VsSetup,
     MapTravel,
     VsScreen,
-    Match,
     BonusStage,
     WinQuote,
     Continue,
-    Ending,
-    WorldTour
+    Ending
 };
 
 int move_grid_cursor(int cur, int dcol, int drow) {
@@ -104,10 +103,13 @@ int main(int argc, char* argv[]) {
     sf2::core::GameState state;
     sf2::core::sim_init(state);
 
-    sf2::world_tour::WorldTourState wt;
-    sf2::world_tour::wt_init(wt);
+    sf2::world::WorldState world_state;
+    sf2::world::world_init(world_state, true);
+    sf2::world::WorldAssets world_assets;
 
-    Scene scene = Scene::Intro;
+    sf2::scene::SceneId app_scene = sf2::scene::SceneId::MAIN_MENU;
+    MenuSubScene scene = MenuSubScene::Intro;
+    sf2::scene::FightRequest active_fight = {};
     uint32_t intro_frame = 0;
 
     // Authentic 2-level SNES Title Screen state
@@ -154,20 +156,39 @@ int main(int argc, char* argv[]) {
     uint32_t ending_frame = 0;
     uint32_t continue_timer = 0;
 
-    auto load_match_assets = [&](sf2::core::CharacterId p1_id, sf2::core::CharacterId p2_id, const char* custom_stage = nullptr) {
+    uint8_t saved_option_cpu_diff = input.cpu_difficulty;
+
+    auto return_from_fight_to_world = [&]() {
+        // Strict 32 MB RAM budget: free 512x512 fighter & stage textures before reloading map!
+        sf2::render::assets_unload_match(assets);
+        has_sprites = false;
+        sf2::world::world_load_assets(world_assets, video.renderer);
+        const auto& dinfo = sf2::world::district_get_info(world_state.data.map_id);
+        sf2::platform::audio_set_stage_bgm(audio, dinfo.bgm_char);
+        input.cpu_difficulty = saved_option_cpu_diff;
+        world_tour_spar = false;
+        app_scene = sf2::scene::SceneId::WORLD_EXPLORE;
+    };
+
+    auto load_match_assets = [&](
+        sf2::core::CharacterId p1_id,
+        sf2::core::CharacterId p2_id,
+        const char* custom_stage = nullptr,
+        sf2::render::FighterPaletteTint p1_tint = {}
+    ) {
         const auto& p1_prof = sf2::core::get_fighter_profile(p1_id);
         const auto& p2_prof = sf2::core::get_fighter_profile(p2_id);
 
         bool use_p1_alt = p1_alt_pal;
         bool use_p2_alt = p2_alt_pal;
-        if (p1_id == p2_id && use_p1_alt == use_p2_alt) {
+        if (!p1_tint.enabled && p1_id == p2_id && use_p1_alt == use_p2_alt) {
             use_p2_alt = !use_p1_alt;
         }
 
         const char* stage = custom_stage
             ? custom_stage
             : (world_tour_spar
-                ? "assets/stages/dojo.png"
+                ? p2_prof.stage_path
                 : (arcade_mode
                     ? p2_prof.stage_path
                     : sf2::core::get_fighter_profile(sf2::core::kSelectGridOrder[vs_stage_grid % 12]).stage_path));
@@ -175,8 +196,17 @@ int main(int argc, char* argv[]) {
         has_sprites = sf2::render::assets_load_match(
             assets, video.renderer, stage,
             use_p1_alt ? p1_prof.sheet_p2_path : p1_prof.sheet_path,
-            use_p2_alt ? p2_prof.sheet_p2_path : p2_prof.sheet_path
+            use_p2_alt ? p2_prof.sheet_p2_path : p2_prof.sheet_path,
+            p1_tint
         );
+        if (!assets.stage && stage != p2_prof.stage_path) {
+            has_sprites = sf2::render::assets_load_match(
+                assets, video.renderer, p2_prof.stage_path,
+                use_p1_alt ? p1_prof.sheet_p2_path : p1_prof.sheet_path,
+                use_p2_alt ? p2_prof.sheet_p2_path : p2_prof.sheet_path,
+                p1_tint
+            );
+        }
     };
 
     auto enter_vs_screen = [&]() {
@@ -185,18 +215,20 @@ int main(int argc, char* argv[]) {
         load_match_assets(p1_id, p2_id);
         sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Vs);
         vs_timer = 130;
-        scene = Scene::VsScreen;
+        app_scene = sf2::scene::SceneId::MAIN_MENU;
+        scene = MenuSubScene::VsScreen;
     };
 
     auto enter_map_travel = [&]() {
         sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
         map_timer = 95;
-        scene = Scene::MapTravel;
+        app_scene = sf2::scene::SceneId::MAIN_MENU;
+        scene = MenuSubScene::MapTravel;
     };
 
     auto start_match = [&]() {
-        const auto p1_id = sf2::core::kSelectGridOrder[p1_grid];
-        const auto p2_id = sf2::core::kSelectGridOrder[p2_grid];
+        const auto p1_id = world_tour_spar ? active_fight.p1_char : sf2::core::kSelectGridOrder[p1_grid];
+        const auto p2_id = world_tour_spar ? active_fight.p2_char : sf2::core::kSelectGridOrder[p2_grid];
         input.dummy_mode = vs_cpu ? sf2::platform::DummyMode::Cpu : sf2::platform::DummyMode::ControlP2;
         sf2::core::sim_init_match(state, p1_id, p2_id, false);
         state.score[0] = arcade_total_score;
@@ -206,10 +238,42 @@ int main(int argc, char* argv[]) {
             state.fighters[1].max_health = apply_handicap_hp(state.fighters[1].max_health, p2_handicap);
             state.fighters[1].health = state.fighters[1].max_health;
         }
-        if (world_tour_spar) {
-            sf2::world_tour::wt_apply_avatar_moveset(wt, state);
+        if (world_tour_spar && active_fight.use_custom_avatar) {
+            sf2::world::avatar_apply_to_match(world_state.data.avatar, state, 0);
+            assets.p1_hud_name = world_state.data.avatar.name[0] ? world_state.data.avatar.name : "AVATAR";
         }
-        scene = Scene::Match;
+        app_scene = sf2::scene::SceneId::FIGHT_1V1;
+    };
+
+    auto start_world_tour_fight = [&](const sf2::scene::FightRequest& req) {
+        active_fight = req;
+        saved_option_cpu_diff = input.cpu_difficulty;
+        input.cpu_difficulty = req.cpu_difficulty;
+        world_tour_spar = true;
+        vs_cpu = true;
+        arcade_mode = false;
+        turbo_mode = false;
+        p1_alt_pal = false;
+        p2_alt_pal = false;
+
+        for (int i = 0; i < 12; ++i) {
+            if (sf2::core::kSelectGridOrder[i] == req.p1_char) p1_grid = i;
+            if (sf2::core::kSelectGridOrder[i] == req.p2_char) p2_grid = i;
+        }
+
+        // Strict 32 MB RAM budget: unload overworld textures BEFORE loading 1v1 match textures!
+        sf2::world::world_unload_assets(world_assets);
+
+        sf2::render::FighterPaletteTint tint{};
+        if (req.use_custom_avatar && req.avatar_palette_id > 0) {
+            const auto& pal = sf2::world::avatar_get_palette(req.avatar_palette_id);
+            tint.enabled = true;
+            tint.cloth_r = pal.cloth_r;
+            tint.cloth_g = pal.cloth_g;
+            tint.cloth_b = pal.cloth_b;
+        }
+        load_match_assets(req.p1_char, req.p2_char, req.stage_path, tint);
+        start_match();
     };
 
     auto start_bonus_stage = [&](int kind) {
@@ -237,7 +301,8 @@ int main(int argc, char* argv[]) {
         bonus_view.max_targets = (kind == 1) ? 16 : ((kind == 2) ? 20 : 16);
         bonus_view.targets_left = bonus_view.max_targets;
         sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Bonus);
-        scene = Scene::BonusStage;
+        app_scene = sf2::scene::SceneId::MAIN_MENU;
+        scene = MenuSubScene::BonusStage;
     };
 
     const uint64_t perf_freq = SDL_GetPerformanceFrequency();
@@ -256,8 +321,53 @@ int main(int argc, char* argv[]) {
         accumulator += (now - last_ticks);
         last_ticks = now;
 
+        // WORLD TOUR 2D SCENES (WORLD_CREATE, WORLD_EXPLORE, WORLD_DIALOG, WORLD_CUSTOMIZE, WORLD_TRAVEL)
+        if (app_scene == sf2::scene::SceneId::WORLD_CREATE ||
+            app_scene == sf2::scene::SceneId::WORLD_EXPLORE ||
+            app_scene == sf2::scene::SceneId::WORLD_DIALOG ||
+            app_scene == sf2::scene::SceneId::WORLD_CUSTOMIZE ||
+            app_scene == sf2::scene::SceneId::WORLD_TRAVEL) {
+            if (app_scene == sf2::scene::SceneId::WORLD_EXPLORE ||
+                app_scene == sf2::scene::SceneId::WORLD_DIALOG) {
+                const auto& dinfo = sf2::world::district_get_info(world_state.data.map_id);
+                sf2::platform::audio_set_stage_bgm(audio, dinfo.bgm_char);
+            } else {
+                sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
+            }
+            if (!world_assets.loaded) {
+                sf2::world::world_load_assets(world_assets, video.renderer);
+            }
+
+            sf2::scene::FightRequest req{};
+            bool play_blip = false;
+            bool play_confirm = false;
+            const sf2::scene::SceneId next = sf2::world::world_update(
+                world_state, app_scene, poll, req, play_blip, play_confirm
+            );
+            if (play_blip)    sf2::platform::audio_play_menu_blip(audio);
+            if (play_confirm) sf2::platform::audio_play_menu_confirm(audio);
+
+            accumulator = 0;
+            if (next == sf2::scene::SceneId::MAIN_MENU) {
+                sf2::world::world_unload_assets(world_assets);
+                title_in_submenu = false;
+                app_scene = sf2::scene::SceneId::MAIN_MENU;
+                scene = MenuSubScene::Title;
+                continue;
+            }
+            if (next == sf2::scene::SceneId::FIGHT_1V1) {
+                start_world_tour_fight(req);
+                continue;
+            }
+
+            app_scene = next;
+            ++ui_frame;
+            sf2::world::world_render(video.renderer, world_assets, menu_assets, world_state, app_scene, ui_frame);
+            continue;
+        }
+
         // 0. REAL SNES SF2 TURBO INTRO
-        if (scene == Scene::Intro) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::Intro) {
             bool finished = false;
             if (has_snes_intro) {
                 if (poll.menu_confirm || poll.menu_back) {
@@ -279,13 +389,13 @@ int main(int argc, char* argv[]) {
                 sf2::render::intro_close(intro_player);
                 sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
                 title_in_submenu = false;
-                scene = Scene::Title;
+                scene = MenuSubScene::Title;
             }
             continue;
         }
 
         // 1. AUTHENTIC 2-LEVEL SNES TITLE SCREEN (TURBO / NORMAL / OPTION -> GAME START / V.S. BATTLE)
-        if (scene == Scene::Title) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::Title) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             if (!title_in_submenu) {
                 if (poll.menu_up)   { title_cursor = (title_cursor + 3) % 4; sf2::platform::audio_play_menu_blip(audio); }
@@ -303,9 +413,18 @@ int main(int argc, char* argv[]) {
                         title_in_submenu = true;
                     } else if (title_cursor == 2) {
                         options_cursor = 0;
-                        scene = Scene::Options;
+                        scene = MenuSubScene::Options;
                     } else {
-                        scene = Scene::WorldTour;
+                        sf2::render::assets_unload_match(assets);
+                        has_sprites = false;
+                        sf2::world::world_load_assets(world_assets, video.renderer);
+                        if (world_state.data.avatar_created == 0) {
+                            world_state.create_cursor = 0;
+                            world_state.create_editing_name = false;
+                            app_scene = sf2::scene::SceneId::WORLD_CREATE;
+                        } else {
+                            app_scene = sf2::scene::SceneId::WORLD_EXPLORE;
+                        }
                     }
                 }
             } else {
@@ -326,7 +445,9 @@ int main(int argc, char* argv[]) {
                         arcade_total_score = 0;
                         pending_bonus_kind = 0;
                         picking_p2 = false;
-                        scene = Scene::CharSelect;
+                        active_fight = sf2::scene::FightRequest{};
+                        active_fight.origin = sf2::scene::FightOrigin::Arcade;
+                        scene = MenuSubScene::CharSelect;
                     } else {
                         // V.S. BATTLE (2P / Versus with Handicap & Stage Select!)
                         vs_cpu = false;
@@ -334,7 +455,9 @@ int main(int argc, char* argv[]) {
                         arcade_stage = 0;
                         pending_bonus_kind = 0;
                         picking_p2 = false;
-                        scene = Scene::CharSelect;
+                        active_fight = sf2::scene::FightRequest{};
+                        active_fight.origin = sf2::scene::FightOrigin::Versus;
+                        scene = MenuSubScene::CharSelect;
                     }
                 }
             }
@@ -348,7 +471,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 2. AUTHENTIC SNES OPTION MODE (with live BGM TEST & S.E. TEST!)
-        if (scene == Scene::Options) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::Options) {
             if (poll.menu_up)   { options_cursor = (options_cursor + 7) % 8; sf2::platform::audio_play_menu_blip(audio); }
             if (poll.menu_down) { options_cursor = (options_cursor + 1) % 8; sf2::platform::audio_play_menu_blip(audio); }
             if (poll.menu_left || poll.menu_right) {
@@ -386,13 +509,13 @@ int main(int argc, char* argv[]) {
                 } else if (options_cursor == 7) {
                     sf2::platform::audio_play_menu_confirm(audio);
                     sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
-                    scene = Scene::Title;
+                    scene = MenuSubScene::Title;
                 }
             }
             if (poll.menu_back) {
                 sf2::platform::audio_play_menu_blip(audio);
                 sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
-                scene = Scene::Title;
+                scene = MenuSubScene::Title;
             }
             accumulator = 0;
             ++ui_frame;
@@ -404,41 +527,8 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        // 3. WORLD TOUR 2D HUB
-        if (scene == Scene::WorldTour) {
-            if (poll.menu_back) {
-                scene = Scene::Title;
-                accumulator = 0;
-                continue;
-            }
-            const int spar_master = sf2::world_tour::wt_update(wt, poll);
-            if (spar_master >= 0) {
-                const auto& m = sf2::world_tour::wt_get_master(spar_master);
-                p1_grid = 0;
-                p1_alt_pal = false;
-                p2_alt_pal = false;
-                for (int i = 0; i < 12; ++i) {
-                    if (sf2::core::kSelectGridOrder[i] == m.fighter) {
-                        p2_grid = i;
-                        break;
-                    }
-                }
-                vs_cpu = true;
-                arcade_mode = false;
-                world_tour_spar = true;
-                turbo_mode = false;
-                enter_vs_screen();
-                accumulator = 0;
-                continue;
-            }
-            accumulator = 0;
-            ++ui_frame;
-            sf2::world_tour::wt_render(video.renderer, wt, ui_frame);
-            continue;
-        }
-
         // 4. PLAYER SELECT (2x6 World Map + Original vs Turbo P2 Palette choice!)
-        if (scene == Scene::CharSelect) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::CharSelect) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             int& cur = picking_p2 ? p2_grid : p1_grid;
             if (poll.menu_left)  { cur = move_grid_cursor(cur, -1, 0); sf2::platform::audio_play_menu_blip(audio); }
@@ -449,7 +539,7 @@ int main(int argc, char* argv[]) {
             if (poll.menu_back) {
                 sf2::platform::audio_play_menu_blip(audio);
                 if (picking_p2) picking_p2 = false;
-                else            scene = Scene::Title;
+                else            scene = MenuSubScene::Title;
             }
             if (poll.menu_confirm) {
                 sf2::platform::audio_play_menu_confirm(audio);
@@ -471,7 +561,7 @@ int main(int argc, char* argv[]) {
                     p2_alt_pal = chose_alt || (p1_grid == p2_grid && !p1_alt_pal);
                     vs_stage_grid = p2_grid;
                     vs_setup_cursor = 2;
-                    scene = Scene::VsSetup;
+                    scene = MenuSubScene::VsSetup;
                     accumulator = 0;
                     continue;
                 }
@@ -486,7 +576,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 4B. V.S. BATTLE HANDICAP & STAGE SELECT SCREEN
-        if (scene == Scene::VsSetup) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::VsSetup) {
             if (poll.request_reset) {
                 // SELECT cycles Handicap -> Stage Select just like SNES!
                 vs_setup_cursor = (vs_setup_cursor + 1) % 3;
@@ -515,7 +605,7 @@ int main(int argc, char* argv[]) {
             if (poll.menu_back) {
                 sf2::platform::audio_play_menu_blip(audio);
                 picking_p2 = true;
-                scene = Scene::CharSelect;
+                scene = MenuSubScene::CharSelect;
             } else if (poll.menu_confirm) {
                 sf2::platform::audio_play_menu_confirm(audio);
                 vs_cpu = true;  // In 1-console PSP VS Battle, CPU drives P2 unless user toggles P2 mode via SELECT!
@@ -531,7 +621,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 5. WORLD MAP PLANE FLIGHT
-        if (scene == Scene::MapTravel) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::MapTravel) {
             if (map_timer > 0) --map_timer;
             if (map_timer == 0 || poll.menu_confirm) {
                 if (pending_bonus_kind > 0) {
@@ -555,7 +645,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 6. CLASSIC VS SCREEN (with real VS Fanfare!)
-        if (scene == Scene::VsScreen) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::VsScreen) {
             if (vs_timer > 0) --vs_timer;
             if (vs_timer == 0 || poll.menu_confirm) {
                 start_match();
@@ -572,7 +662,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 6B. PLAYABLE ARCADE BONUS STAGES (Stage 3 Car, Stage 6 Barrels, Stage 9 Flaming Drums!)
-        if (scene == Scene::BonusStage) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::BonusStage) {
             const uint64_t step_ticks = perf_freq / get_sim_hz(turbo_mode, turbo_stars);
             int steps = 0;
             while (accumulator >= step_ticks && steps < kMaxFrameSkip) {
@@ -747,20 +837,18 @@ int main(int argc, char* argv[]) {
         }
 
         // 7. POST-FIGHT WIN QUOTE SCREEN
-        if (scene == Scene::WinQuote) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::WinQuote) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Victory);
             if (poll.menu_confirm) {
                 if (world_tour_spar) {
-                    if (state.rounds_won[0] >= 2) ++wt.victories;
-                    world_tour_spar = false;
-                    scene = Scene::WorldTour;
+                    return_from_fight_to_world();
                 } else if (arcade_mode) {
                     if (state.rounds_won[0] >= 2) {
                         arcade_total_score = state.score[0];
                         if (arcade_stage >= arcade_ladder_len) {
                             ending_frame = 0;
                             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Ending);
-                            scene = Scene::Ending;
+                            scene = MenuSubScene::Ending;
                         } else if (arcade_stage == 3 || arcade_stage == 6 || arcade_stage == 9) {
                             // Classic SF2 Arcade Bonus Stage after Matches 3, 6, and 9!
                             travel_from = sf2::core::kSelectGridOrder[p2_grid];
@@ -775,11 +863,11 @@ int main(int argc, char* argv[]) {
                     } else {
                         continue_timer = 9u * 60u + 59u;
                         sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Continue);
-                        scene = Scene::Continue;
+                        scene = MenuSubScene::Continue;
                     }
                 } else {
                     picking_p2 = false;
-                    scene = Scene::CharSelect;
+                    scene = MenuSubScene::CharSelect;
                 }
                 accumulator = 0;
                 continue;
@@ -797,7 +885,7 @@ int main(int argc, char* argv[]) {
         }
 
         // 8. AUTHENTIC CONTINUE? SCREEN
-        if (scene == Scene::Continue) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::Continue) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Continue);
             if (continue_timer > 0) --continue_timer;
             if (poll.menu_back && continue_timer > 60u) {
@@ -814,7 +902,7 @@ int main(int argc, char* argv[]) {
             if (continue_timer == 0) {
                 sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
                 title_in_submenu = false;
-                scene = Scene::Title;
+                scene = MenuSubScene::Title;
                 accumulator = 0;
                 continue;
             }
@@ -828,12 +916,12 @@ int main(int argc, char* argv[]) {
         }
 
         // 9. INDIVIDUAL CHARACTER ARCADE ENDING & STAFF ROLL
-        if (scene == Scene::Ending) {
+        if (app_scene == sf2::scene::SceneId::MAIN_MENU && scene == MenuSubScene::Ending) {
             sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Ending);
             if ((ending_frame > 90u && poll.menu_confirm) || poll.request_reset) {
                 sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
                 title_in_submenu = false;
-                scene = Scene::Title;
+                scene = MenuSubScene::Title;
                 accumulator = 0;
                 continue;
             }
@@ -849,10 +937,10 @@ int main(int argc, char* argv[]) {
             continue;
         }
 
-        // 10. ACTIVE MATCH
+        // 10. ACTIVE 1V1 MATCH (SceneId::FIGHT_1V1)
         const bool p1_pinch = (state.fighters[0].health > 0) && (state.fighters[0].health * 4 <= state.fighters[0].max_health);
         const bool p2_pinch = (state.fighters[1].health > 0) && (state.fighters[1].health * 4 <= state.fighters[1].max_health);
-        const auto stg_bgm_char = arcade_mode
+        const auto stg_bgm_char = (arcade_mode || world_tour_spar)
             ? state.fighters[1].character
             : sf2::core::kSelectGridOrder[vs_stage_grid % 12];
         if (state.round_phase == sf2::core::RoundPhase::Fight && (p1_pinch || p2_pinch)) {
@@ -867,14 +955,26 @@ int main(int argc, char* argv[]) {
 
         if (state.round_phase == sf2::core::RoundPhase::MatchOver) {
             if (poll.menu_confirm || poll.request_reset) {
-                scene = Scene::WinQuote;
+                if (world_tour_spar) {
+                    sf2::scene::FightResult res{};
+                    res.completed = true;
+                    res.p1_won = (state.rounds_won[0] >= 2);
+                    res.perfect = state.perfect_round;
+                    res.is_master_fight = active_fight.is_master_fight;
+                    res.rounds_won_p1 = state.rounds_won[0];
+                    res.rounds_won_p2 = state.rounds_won[1];
+                    res.world_npc_idx = active_fight.world_npc_idx;
+                    res.world_master = active_fight.world_master;
+                    sf2::world::world_on_fight_complete(world_state, res);
+                }
+                app_scene = sf2::scene::SceneId::MAIN_MENU;
+                scene = MenuSubScene::WinQuote;
                 accumulator = 0;
                 continue;
             }
         } else if (poll.request_reset) {
             if (world_tour_spar) {
-                world_tour_spar = false;
-                scene = Scene::WorldTour;
+                return_from_fight_to_world();
                 accumulator = 0;
                 continue;
             }
@@ -906,6 +1006,7 @@ int main(int argc, char* argv[]) {
     }
 
     sf2::platform::input_shutdown(input);
+    sf2::world::world_unload_assets(world_assets);
     sf2::render::assets_unload_match(assets);
     sf2::render::intro_close(intro_player);
     sf2::render::assets_unload_menu(menu_assets);

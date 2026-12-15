@@ -6,11 +6,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Platform-independent deterministic combat core, CPU AI & Rollback Netcode (zero SDL2 / PSP deps).
+# Platform-independent deterministic combat core, CPU AI, Rollback Netcode & World Tour data/map logic (zero SDL2 / PSP deps).
 add_library(sf2_core STATIC
     src/core/simulation.cpp
     src/ai/cpu_ai.cpp
     src/net/rollback.cpp
+    src/world/master_db.cpp
+    src/world/avatar.cpp
+    src/world/tilemap.cpp
+    src/world/world_save.cpp
 )
 
 target_include_directories(sf2_core PUBLIC
@@ -40,7 +44,8 @@ if(PSP)
         src/render/debug_renderer.cpp
         src/render/menu_renderer.cpp
         src/render/sprite_renderer.cpp
-        src/world_tour/world_tour.cpp
+        src/world/world_update.cpp
+        src/world/world_render.cpp
     )
 
     target_include_directories(${PROJECT_NAME} PRIVATE

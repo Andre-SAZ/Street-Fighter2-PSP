@@ -7,7 +7,7 @@
 
 namespace sf2::core {
 
-inline constexpr uint8_t kMaxMoveSlots = 10;
+inline constexpr uint8_t kMaxMoveSlots = 12;
 
 struct FighterProfile {
     CharacterId id = CharacterId::Ryu;

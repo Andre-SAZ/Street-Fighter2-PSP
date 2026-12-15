@@ -6,6 +6,10 @@
 #include "core/move_table.h"
 #include "core/simulation.h"
 #include "net/rollback.h"
+#include "world/avatar.h"
+#include "world/master_db.h"
+#include "world/tilemap.h"
+#include "world/world_save.h"
 
 #include <cstdio>
 #include <cstring>
@@ -395,10 +399,187 @@ void test_block5_mechanics() {
     CHECK(t.round_over == 3, "Time Over with equal HP must be a Draw");
 }
 
+void test_custom_avatar_loadout_and_round_persistence() {
+    GameState av;
+    sim_init_match(av, CharacterId::Ryu, CharacterId::Ken, true);
+
+    // Equip 4 cross-master specials with distinct per-slot command bindings:
+    // Slot 0: SonicBoom mapped to QCF + Punch (no charge needed on this slot!)
+    // Slot 1: YogaFire mapped to QCB + Punch (no collision with Slot 0 QCF!)
+    // Slot 2: FlashKick mapped to DP + Kick (precedence-sorted ahead of QCF!)
+    // Slot 3: LightningLegs on MashKick + Kick
+    const MoveId specials[4] = {
+        MoveId::SonicBoom,
+        MoveId::YogaFire,
+        MoveId::FlashKick,
+        MoveId::LightningLegs
+    };
+    const MotionType motions[4] = {
+        MotionType::QuarterCircleForward,
+        MotionType::QuarterCircleBack,
+        MotionType::DragonPunch,
+        MotionType::MashKick
+    };
+    const uint16_t buttons[4] = {
+        kAnyPunchMask,
+        kAnyPunchMask,
+        kAnyKickMask,
+        kAnyKickMask
+    };
+    sim_configure_custom_fighter(av, 0, CharacterId::ChunLi, 1150, specials, motions, buttons);
+
+    CHECK(av.fighters[0].custom_loadout, "Avatar must be marked custom_loadout");
+    CHECK(av.fighters[0].max_health == 1150 && av.fighters[0].health == 1150,
+          "Avatar custom max_health must apply");
+
+    // 1. Trigger Slot 0 (SonicBoom via QCF + LP instead of Charge!)
+    sim_step(av, InputFrame{kDirDown}, InputFrame{});
+    sim_step(av, InputFrame{kDirDown | kDirRight}, InputFrame{});
+    sim_step(av, InputFrame{kDirRight | kBtnLP}, InputFrame{});
+    CHECK(av.fighters[0].current_move == MoveId::SonicBoom,
+          "Avatar QCF + LP must trigger SonicBoom via slot motion override");
+
+    // Wait for SonicBoom recovery + projectile expiry, then trigger Slot 1 (YogaFire via QCB + LP!)
+    for (int i = 0; i < 40; ++i) sim_step(av, InputFrame{}, InputFrame{});
+    av.projectiles[0].active = false;
+
+    sim_step(av, InputFrame{kDirDown}, InputFrame{});
+    sim_step(av, InputFrame{kDirDown | kDirLeft}, InputFrame{});
+    sim_step(av, InputFrame{kDirLeft | kBtnLP}, InputFrame{});
+    CHECK(av.fighters[0].current_move == MoveId::YogaFire,
+          "Avatar QCB + LP must trigger YogaFire without colliding with QCF slot");
+
+    // 2. Win Round 1 via Time Over and advance into Round 2 — custom loadout & HP MUST survive reset!
+    for (int i = 0; i < 45; ++i) sim_step(av, InputFrame{}, InputFrame{});
+    av.fighters[1].health = 200;
+    av.round_timer_frames = 0;
+    sim_step(av, InputFrame{}, InputFrame{});
+    CHECK(av.round_phase == RoundPhase::RoundEnd && av.rounds_won[0] == 1,
+          "Avatar must win Round 1 on Time Over");
+
+    for (int i = 0; i < 180; ++i) {
+        sim_step(av, InputFrame{}, InputFrame{});
+    }
+    CHECK(av.round_number == 2 && av.round_phase == RoundPhase::Fight,
+          "Match must advance cleanly into Round 2 Fight phase");
+    CHECK(av.fighters[0].custom_loadout && av.fighters[0].max_health == 1150 && av.fighters[0].health == 1150,
+          "Avatar custom max_health and flag must survive Round 2 reset");
+
+    // Verify overridden DP + HK triggers FlashKick in Round 2!
+    sim_step(av, InputFrame{kDirRight}, InputFrame{});
+    sim_step(av, InputFrame{kDirDown}, InputFrame{});
+    sim_step(av, InputFrame{kDirDown | kDirRight | kBtnHK}, InputFrame{});
+    CHECK(av.fighters[0].current_move == MoveId::FlashKick,
+          "Avatar overridden DP + HK FlashKick must still work in Round 2");
+}
+
+void test_world_tour_masters_tilemap_and_save() {
+    // 1. 16 Roster Masters (12 active SF2T + 4 locked New Challengers) + 1 secret Akuma slot
+    int active_count = 0;
+    int locked_count = 0;
+    for (uint8_t i = 0; i < sf2::world::kTotalMasterSlots; ++i) {
+        const auto& m = sf2::world::get_master_def(static_cast<sf2::world::MasterId>(i));
+        if (m.implemented) ++active_count;
+        else               ++locked_count;
+    }
+    CHECK(sf2::world::kCoreRosterMasterCount == 16 && sf2::world::kTotalMasterSlots == 17,
+          "Master table must define 16 core slots + 1 secret slot");
+    CHECK(active_count == 12 && locked_count == 5,
+          "12 SF2 Turbo masters must be active and 4 New Challengers + Akuma locked");
+
+    // 2. All 4 Districts: walkable player spawns, NPC coordinates, wall sliding, and camera clamping
+    for (uint16_t d = 0; d < sf2::world::kNumDistricts; ++d) {
+        const auto& info = sf2::world::district_get_info(d);
+        CHECK(!sf2::world::tilemap_rect_collides(d, info.spawn_x, info.spawn_y, 6, 6),
+              "Every World Tour district spawn point must be walkable");
+    }
+    // Verify all 16 NPC coordinates across the 4 districts are walkable
+    const struct { uint16_t map_id; int16_t x; int16_t y; } kNpcChecks[] = {
+        {0, 120, 72}, {0, 456, 72}, {0, 456, 328}, {0, 168, 344},
+        {1, 120, 72}, {1, 456, 72}, {1, 456, 328}, {1, 152, 328},
+        {2, 120, 72}, {2, 456, 72}, {2, 456, 328}, {2, 152, 328},
+        {3, 320, 72}, {3, 120, 328}, {3, 488, 328}, {3, 184, 216},
+    };
+    for (const auto& nc : kNpcChecks) {
+        CHECK(!sf2::world::tilemap_rect_collides(nc.map_id, nc.x, nc.y, 6, 6),
+              "Every World Tour NPC spawn coordinate must be walkable");
+    }
+
+    int16_t px = 200;
+    int16_t py = 168;
+    // Walk straight north until hitting Suzaku Dojo wall — must stop cleanly without penetrating solid tile
+    for (int i = 0; i < 120; ++i) {
+        sf2::world::tilemap_move_and_slide(0, px, py, 0, -2, 6, 6);
+    }
+    CHECK(!sf2::world::tilemap_rect_collides(0, px, py, 6, 6) && py > 16,
+          "Axis-separated tilemap collision must halt cleanly against solid wall");
+
+    int16_t cam_x = 0, cam_y = 0;
+    sf2::world::tilemap_update_camera(10, 10, cam_x, cam_y);
+    CHECK(cam_x == 0 && cam_y == 0, "Top-left camera must clamp at (0,0)");
+    sf2::world::tilemap_update_camera(630, 410, cam_x, cam_y);
+    CHECK(cam_x == sf2::world::kMapPixelWidth - kViewportWidth &&
+          cam_y == sf2::world::kMapPixelHeight - kViewportHeight,
+          "Bottom-right camera must clamp cleanly to map dimensions (640x416 - 480x272)");
+
+    // 3. Character Creation + AvatarProfile -> GameState + flat WorldTourSave v2 persistence
+    sf2::world::WorldTourSave save_out{};
+    sf2::world::world_save_init_default(save_out);
+    CHECK(save_out.avatar_created == 0 && save_out.story_chapter == 1 && save_out.unlocked_districts_mask == 1,
+          "New WorldTourSave must start at Character Creation, Chapter 1, District 0 only");
+
+    sf2::world::avatar_set_name(save_out.avatar, "dragon");
+    save_out.avatar.base_style = CharacterId::Guile;
+    save_out.avatar.build_type = 2;  // TITAN (+100 HP)
+    save_out.avatar.palette_id = 3;
+    save_out.avatar.skin_tone = 2;
+    save_out.avatar.hair_color = 4;
+    sf2::world::avatar_apply_creation_defaults(save_out.avatar);
+    CHECK(std::strcmp(save_out.avatar.name, "DRAGON") == 0 &&
+          save_out.avatar.bonus_hp == 100 &&
+          save_out.avatar.equipped_specials[0] == MoveId::SonicBoom,
+          "Character creation defaults must uppercase name, apply build HP, and equip style starter move");
+
+    save_out.avatar_created = 1;
+    save_out.map_id = 2;
+    save_out.story_chapter = 3;
+    save_out.story_step = 1;
+    save_out.unlocked_districts_mask = 0x07u;
+    save_out.masters_defeated_mask = 0x001Fu;
+    save_out.player_x = 312;
+    save_out.player_y = 240;
+    sf2::world::avatar_unlock_move(save_out.avatar, MoveId::LightningLegs);
+    save_out.avatar.equipped_specials[3] = MoveId::LightningLegs;
+    save_out.master_affinity[static_cast<uint8_t>(sf2::world::MasterId::ChunLi)] = 4;
+
+    const char* tmp_path = "/tmp/sf2_wt_test.sav";
+    CHECK(sf2::world::world_save_write(save_out, tmp_path), "WorldTourSave binary write must succeed");
+
+    sf2::world::WorldTourSave save_in{};
+    CHECK(sf2::world::world_save_read(save_in, tmp_path), "WorldTourSave binary read + checksum must pass");
+    std::remove(tmp_path);
+
+    CHECK(save_in.avatar_created == 1 &&
+          save_in.map_id == 2 &&
+          save_in.story_chapter == 3 &&
+          save_in.story_step == 1 &&
+          save_in.unlocked_districts_mask == 0x07u &&
+          save_in.masters_defeated_mask == 0x001Fu &&
+          save_in.player_x == 312 && save_in.player_y == 240 &&
+          std::strcmp(save_in.avatar.name, "DRAGON") == 0 &&
+          save_in.avatar.skin_tone == 2 && save_in.avatar.hair_color == 4 &&
+          save_in.avatar.palette_id == 3 &&
+          save_in.avatar.equipped_specials[3] == MoveId::LightningLegs &&
+          save_in.master_affinity[static_cast<uint8_t>(sf2::world::MasterId::ChunLi)] == 4,
+          "Deserialized WorldTourSave v2 must match saved fields bit-for-bit");
+}
+
 }  // namespace
 
 int main() {
     test_block5_mechanics();
+    test_custom_avatar_loadout_and_round_persistence();
+    test_world_tour_masters_tilemap_and_save();
     test_memcpy_determinism();
     test_hadouken_input_buffer_and_hit();
     test_standing_and_crouching_block();

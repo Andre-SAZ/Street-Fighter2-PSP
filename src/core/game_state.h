@@ -112,7 +112,10 @@ struct FighterState {
     uint8_t punch_mash_timer = 0;
 
     InputBuffer input_buffer = {};
+    bool custom_loadout = false;
     MoveId move_slots[kMaxMoveSlots] = {};
+    MotionType move_motions[kMaxMoveSlots] = {};
+    uint16_t move_buttons[kMaxMoveSlots] = {};
 };
 
 struct ProjectileState {

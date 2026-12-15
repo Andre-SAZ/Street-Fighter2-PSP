@@ -247,6 +247,7 @@ void draw_hitbox_overlay(SDL_Renderer* r, const sf2::core::FighterState& f, int 
 void draw_hud(
     SDL_Renderer* r,
     SDL_Texture* hud_atlas,
+    const char* p1_hud_name,
     const sf2::core::GameState& state,
     sf2::platform::DummyMode dummy_mode,
     bool show_hitboxes
@@ -354,7 +355,9 @@ void draw_hud(
     }
 
     // Fighter Names under outer edges of health bars (P2 tinted cyan-white in mirror match like SNES!)
-    const char* p1_name = sf2::core::get_fighter_profile(state.fighters[0].character).name;
+    const char* p1_name = (p1_hud_name && p1_hud_name[0] != '\0')
+        ? p1_hud_name
+        : sf2::core::get_fighter_profile(state.fighters[0].character).name;
     const char* p2_name = sf2::core::get_fighter_profile(state.fighters[1].character).name;
     SDL_SetRenderDrawColor(r, 248, 184, 36, 255);
     draw_pixel_text(r, p1_name, kP1BarX, kBarY + kBarH + 4, 2);
@@ -625,7 +628,7 @@ void render_match_frame(
     }
 
     // 8. Official SNES HUD + Combo badge + Debug Input History
-    draw_hud(renderer, assets.hud_atlas, state, dummy_mode, show_hitboxes);
+    draw_hud(renderer, assets.hud_atlas, assets.p1_hud_name, state, dummy_mode, show_hitboxes);
 
     if (state.combo_count[0] >= 2) {
         char cb[16] = {};

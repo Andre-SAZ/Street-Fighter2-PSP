@@ -13,6 +13,18 @@ void sim_init_match(GameState& state, CharacterId p1, CharacterId p2, bool skip_
 // Convenience default initializer (Ryu vs Ken, instant Fight phase — backwards compatible with core tests).
 void sim_init(GameState& state);
 
+// Configures a fighter (e.g. World Tour custom Avatar) with a base normal style, custom vitality,
+// and up to 4 swappable special slots with per-slot motion/button overrides that persist across rounds.
+void sim_configure_custom_fighter(
+    GameState& state,
+    uint8_t player_idx,
+    CharacterId base_style,
+    int16_t max_health,
+    const MoveId specials[4],
+    const MotionType special_motions[4],
+    const uint16_t special_buttons[4]
+);
+
 void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input);
 
 // Single source of truth for boxes (used by both simulation and renderers).

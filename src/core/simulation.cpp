@@ -116,16 +116,41 @@ void reset_round_positions(GameState& state, bool skip_intro) {
     }
 
     for (uint8_t i = 0; i < 2; ++i) {
-        const CharacterId cid = state.fighters[i].character;
-        const FighterProfile& prof = get_fighter_profile(cid);
         FighterState& f = state.fighters[i];
+        const CharacterId cid = f.character;
+        const FighterProfile& prof = get_fighter_profile(cid);
+
+        const bool keep_custom = f.custom_loadout;
+        const int16_t custom_hp = f.max_health;
+        MoveId saved_slots[kMaxMoveSlots] = {};
+        MotionType saved_motions[kMaxMoveSlots] = {};
+        uint16_t saved_buttons[kMaxMoveSlots] = {};
+        if (keep_custom) {
+            for (uint8_t m = 0; m < kMaxMoveSlots; ++m) {
+                saved_slots[m] = f.move_slots[m];
+                saved_motions[m] = f.move_motions[m];
+                saved_buttons[m] = f.move_buttons[m];
+            }
+        }
+
         f = FighterState{};
         f.character = cid;
         f.y = kGroundY;
-        f.health = prof.max_health;
-        f.max_health = prof.max_health;
-        for (uint8_t m = 0; m < kMaxMoveSlots; ++m) {
-            f.move_slots[m] = prof.move_slots[m];
+        if (keep_custom) {
+            f.custom_loadout = true;
+            f.max_health = (custom_hp > 0) ? custom_hp : prof.max_health;
+            f.health = f.max_health;
+            for (uint8_t m = 0; m < kMaxMoveSlots; ++m) {
+                f.move_slots[m] = saved_slots[m];
+                f.move_motions[m] = saved_motions[m];
+                f.move_buttons[m] = saved_buttons[m];
+            }
+        } else {
+            f.health = prof.max_health;
+            f.max_health = prof.max_health;
+            for (uint8_t m = 0; m < kMaxMoveSlots; ++m) {
+                f.move_slots[m] = prof.move_slots[m];
+            }
         }
     }
 
@@ -225,8 +250,9 @@ void spawn_projectile(GameState& state, uint8_t owner, const FighterState& f, co
     }
 }
 
-void start_move(GameState& state, FighterState& f, MoveId id) {
+void start_move(GameState& state, FighterState& f, MoveId id, MotionType used_motion = MotionType::None) {
     const MoveDef& def = get_move_def(id);
+    const MotionType eff_motion = (used_motion != MotionType::None) ? used_motion : def.motion;
     const FighterState& opp = (&f == &state.fighters[0]) ? state.fighters[1] : state.fighters[0];
     f.action = FighterAction::Attack;
     f.action_frame = 0;
@@ -246,15 +272,18 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
         f.move_strength = 1;
     }
 
-    if (def.motion == MotionType::ChargeBackForward) {
+    if (eff_motion == MotionType::ChargeBackForward) {
         f.back_charge = 0;
         f.back_charge_window = 0;
-    } else if (def.motion == MotionType::ChargeDownUp) {
+    } else if (eff_motion == MotionType::ChargeDownUp) {
         f.down_charge = 0;
         f.down_charge_window = 0;
-    } else if (def.motion == MotionType::MashKick) {
+    } else if (eff_motion == MotionType::MashKick) {
         f.kick_mash_count = 0;
         f.kick_mash_timer = 0;
+    } else if (eff_motion == MotionType::MashPunch) {
+        f.punch_mash_count = 0;
+        f.punch_mash_timer = 0;
     }
 
     if (!def.air_only) {
@@ -288,7 +317,14 @@ void start_move(GameState& state, FighterState& f, MoveId id) {
     }
 }
 
-MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool special_only, bool airborne) {
+MoveId check_triggered_move(
+    const GameState& state,
+    uint8_t player_idx,
+    bool special_only,
+    bool airborne,
+    MotionType* out_motion = nullptr
+) {
+    if (out_motion) *out_motion = MotionType::None;
     const FighterState& f = state.fighters[player_idx];
     const FighterState& opp = state.fighters[1 - player_idx];
     const uint8_t dir = to_numpad_dir(f.input_buffer.get(0), f.facing);
@@ -303,7 +339,8 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
             if (id == MoveId::None) continue;
             const MoveDef& def = get_move_def(id);
             if (!def.air_only) continue;
-            if (f.input_buffer.button_just_pressed(def.button_mask)) {
+            const uint16_t btn_mask = (f.move_buttons[i] != 0) ? f.move_buttons[i] : def.button_mask;
+            if (f.input_buffer.button_just_pressed(btn_mask)) {
                 return id;
             }
         }
@@ -315,41 +352,49 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
         const MoveId id = f.move_slots[i];
         if (id == MoveId::None) continue;
         const MoveDef& def = get_move_def(id);
-        if (def.air_only || def.motion == MotionType::None) continue;
+        const MotionType motion = (f.move_motions[i] != MotionType::None) ? f.move_motions[i] : def.motion;
+        if (def.air_only || motion == MotionType::None) continue;
         if (def.spawns_projectile && has_active_projectile(state, player_idx)) continue;
-        if (!f.input_buffer.button_just_pressed(def.button_mask)) continue;
+        const uint16_t btn_mask = (f.move_buttons[i] != 0) ? f.move_buttons[i] : def.button_mask;
+        if (!f.input_buffer.button_just_pressed(btn_mask)) continue;
 
-        switch (def.motion) {
+        bool matched = false;
+        switch (motion) {
             case MotionType::DragonPunch:
-                if (f.input_buffer.check_dp(f.facing)) return id;
+                matched = f.input_buffer.check_dp(f.facing);
                 break;
             case MotionType::QuarterCircleForward:
-                if (f.input_buffer.check_qcf(f.facing)) return id;
+                matched = f.input_buffer.check_qcf(f.facing);
                 break;
             case MotionType::QuarterCircleBack:
-                if (f.input_buffer.check_qcb(f.facing)) return id;
+                matched = f.input_buffer.check_qcb(f.facing);
                 break;
             case MotionType::ChargeBackForward:
-                if (holding_forward && f.back_charge_window > 0) return id;
+                matched = (holding_forward && f.back_charge_window > 0);
                 break;
             case MotionType::ChargeDownUp:
-                if (holding_up && f.down_charge_window > 0) return id;
+                matched = (holding_up && f.down_charge_window > 0);
                 break;
             case MotionType::MashKick:
-                if (f.kick_mash_count >= 3) return id;
+                matched = (f.kick_mash_count >= 3);
+                break;
+            case MotionType::MashPunch:
+                matched = (f.punch_mash_count >= 3);
                 break;
             case MotionType::CloseThrow:
                 if (!special_only) {
                     const bool holding_horiz = (dir == 6 || dir == 4);
                     const Fixed range = get_throw_range(f.character, id);
                     const bool close_enough = abs_fixed(opp.x - f.x) <= range;
-                    if (holding_horiz && close_enough && is_grounded(opp) && !is_invulnerable(opp)) {
-                        return id;
-                    }
+                    matched = (holding_horiz && close_enough && is_grounded(opp) && !is_invulnerable(opp));
                 }
                 break;
             default:
                 break;
+        }
+        if (matched) {
+            if (out_motion) *out_motion = motion;
+            return id;
         }
     }
 
@@ -360,9 +405,11 @@ MoveId check_triggered_move(const GameState& state, uint8_t player_idx, bool spe
         const MoveId id = f.move_slots[i];
         if (id == MoveId::None) continue;
         const MoveDef& def = get_move_def(id);
-        if (def.air_only || def.motion != MotionType::None) continue;
+        const MotionType motion = (f.move_motions[i] != MotionType::None) ? f.move_motions[i] : def.motion;
+        if (def.air_only || motion != MotionType::None) continue;
         if (def.requires_crouch != holding_down) continue;
-        if (f.input_buffer.button_just_pressed(def.button_mask)) {
+        const uint16_t btn_mask = (f.move_buttons[i] != 0) ? f.move_buttons[i] : def.button_mask;
+        if (f.input_buffer.button_just_pressed(btn_mask)) {
             return id;
         }
     }
@@ -488,9 +535,10 @@ void update_fighter(GameState& state, uint8_t idx) {
         if (can_cancel && f.move_hit_connected && is_grounded(f) &&
             state.round_phase == RoundPhase::Fight) {
             const bool allow_chain = (f.move_strength == 0) && (move.motion == MotionType::None);
-            const MoveId cancel_move = check_triggered_move(state, idx, !allow_chain, false);
+            MotionType cancel_motion = MotionType::None;
+            const MoveId cancel_move = check_triggered_move(state, idx, !allow_chain, false, &cancel_motion);
             if (cancel_move != MoveId::None) {
-                start_move(state, f, cancel_move);
+                start_move(state, f, cancel_move, cancel_motion);
                 return;
             }
         }
@@ -498,7 +546,9 @@ void update_fighter(GameState& state, uint8_t idx) {
         ++f.action_frame;
         if (move.spawns_projectile && f.action_frame == move.projectile_spawn_frame) {
             spawn_projectile(state, idx, f, move);
-            state.audio_events |= kSfxHadouken;
+            if (f.current_move == MoveId::Hadouken) {
+                state.audio_events |= kSfxHadouken;
+            }
         }
 
         const uint8_t eff_startup = effective_startup(f, move);
@@ -581,9 +631,10 @@ void update_fighter(GameState& state, uint8_t idx) {
         return;
     }
 
-    const MoveId triggered = check_triggered_move(state, idx, false, false);
+    MotionType trig_motion = MotionType::None;
+    const MoveId triggered = check_triggered_move(state, idx, false, false, &trig_motion);
     if (triggered != MoveId::None) {
-        start_move(state, f, triggered);
+        start_move(state, f, triggered, trig_motion);
         return;
     }
 
@@ -1004,6 +1055,68 @@ void sim_init_match(GameState& state, CharacterId p1, CharacterId p2, bool skip_
 
 void sim_init(GameState& state) {
     sim_init_match(state, CharacterId::Ryu, CharacterId::Ken, true);
+}
+
+void sim_configure_custom_fighter(
+    GameState& state,
+    uint8_t player_idx,
+    CharacterId base_style,
+    int16_t max_health,
+    const MoveId specials[4],
+    const MotionType special_motions[4],
+    const uint16_t special_buttons[4]
+) {
+    if (player_idx > 1) return;
+    FighterState& f = state.fighters[player_idx];
+    const FighterProfile& prof = get_fighter_profile(base_style);
+
+    f.character = base_style;
+    f.custom_loadout = true;
+    f.max_health = (max_health > 0) ? max_health : prof.max_health;
+    f.health = f.max_health;
+
+    for (uint8_t i = 0; i < kMaxMoveSlots; ++i) {
+        f.move_slots[i] = MoveId::None;
+        f.move_motions[i] = MotionType::None;
+        f.move_buttons[i] = 0;
+    }
+
+    uint8_t cursor = 0;
+    // Place DragonPunch motions first so →↓↘ takes input precedence over ↓↘→ when sharing Punch/Kick.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int s = 0; s < 4; ++s) {
+            const MoveId mid = specials ? specials[s] : MoveId::None;
+            if (mid == MoveId::None) continue;
+            const MoveDef& def = get_move_def(mid);
+            const MotionType eff_mot = (special_motions && special_motions[s] != MotionType::None)
+                ? special_motions[s]
+                : def.motion;
+            const bool is_dp = (eff_mot == MotionType::DragonPunch);
+            if ((pass == 0 && !is_dp) || (pass == 1 && is_dp)) continue;
+            if (cursor < kMaxMoveSlots) {
+                f.move_slots[cursor] = mid;
+                f.move_motions[cursor] = (special_motions != nullptr) ? special_motions[s] : MotionType::None;
+                f.move_buttons[cursor] = (special_buttons != nullptr) ? special_buttons[s] : 0;
+                ++cursor;
+            }
+        }
+    }
+
+    // Standard universal throw + 6 normals from base style
+    constexpr MoveId kCoreKit[7] = {
+        MoveId::Throw,
+        MoveId::CrouchKick,
+        MoveId::CrouchPunch,
+        MoveId::StandKick,
+        MoveId::StandPunch,
+        MoveId::JumpKick,
+        MoveId::JumpPunch
+    };
+    for (MoveId mid : kCoreKit) {
+        if (cursor < kMaxMoveSlots) {
+            f.move_slots[cursor++] = mid;
+        }
+    }
 }
 
 void sim_step(GameState& state, InputFrame p1_input, InputFrame p2_input) {

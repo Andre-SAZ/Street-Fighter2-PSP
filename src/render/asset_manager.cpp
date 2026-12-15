@@ -9,11 +9,60 @@ namespace sf2::render {
 
 namespace {
 
-SDL_Texture* load_png_texture(SDL_Renderer* renderer, const char* path) {
-    SDL_Surface* surf = IMG_Load(path);
-    if (!surf) {
+SDL_Texture* load_png_texture(
+    SDL_Renderer* renderer,
+    const char* path,
+    FighterPaletteTint tint = {}
+) {
+    SDL_Surface* raw = IMG_Load(path);
+    if (!raw) {
         return nullptr;
     }
+
+    SDL_Surface* surf = raw;
+    if (tint.enabled) {
+        SDL_Surface* rgba = SDL_ConvertSurfaceFormat(raw, SDL_PIXELFORMAT_ABGR8888, 0);
+        if (rgba) {
+            SDL_FreeSurface(raw);
+            surf = rgba;
+            if (SDL_LockSurface(surf) == 0) {
+                const int total = surf->w * surf->h;
+                auto* px = static_cast<uint32_t*>(surf->pixels);
+                for (int i = 0; i < total; ++i) {
+                    const uint32_t c = px[i];
+                    const uint8_t a = static_cast<uint8_t>((c >> 24) & 0xFFu);
+                    if (a < 16) continue;
+                    const int r = static_cast<int>(c & 0xFFu);
+                    const int g = static_cast<int>((c >> 8) & 0xFFu);
+                    const int b = static_cast<int>((c >> 16) & 0xFFu);
+
+                    const int max_c = (r > g) ? ((r > b) ? r : b) : ((g > b) ? g : b);
+                    const int min_c = (r < g) ? ((r < b) ? r : b) : ((g < b) ? g : b);
+                    // Detect outfit pixels across Ryu (white gi), Ken (red gi), Chun-Li (blue qipao), Guile (green fatigues)
+                    // while preserving warm skin tones (R > G > B with moderate R-G and G-B) and dark outlines!
+                    const bool neutral_gi = (max_c >= 105) && ((max_c - min_c) <= 28);
+                    const bool red_gi     = (r >= 105) && (r > g + 48) && (r > b + 48);
+                    const bool blue_dress = (b >= 95)  && (b > r + 36) && (b > g + 14);
+                    const bool green_vest = (g >= 80)  && (g > r + 14) && (g > b + 18);
+
+                    if (neutral_gi || red_gi || blue_dress || green_vest) {
+                        int nr = (max_c * static_cast<int>(tint.cloth_r)) / 228;
+                        int ng = (max_c * static_cast<int>(tint.cloth_g)) / 228;
+                        int nb = (max_c * static_cast<int>(tint.cloth_b)) / 228;
+                        if (nr > 255) nr = 255;
+                        if (ng > 255) ng = 255;
+                        if (nb > 255) nb = 255;
+                        px[i] = static_cast<uint32_t>(nr) |
+                                (static_cast<uint32_t>(ng) << 8) |
+                                (static_cast<uint32_t>(nb) << 16) |
+                                (static_cast<uint32_t>(a) << 24);
+                    }
+                }
+                SDL_UnlockSurface(surf);
+            }
+        }
+    }
+
     SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer, surf);
     SDL_FreeSurface(surf);
     if (tex) {
@@ -188,7 +237,8 @@ bool assets_load_match(
     SDL_Renderer* renderer,
     const char* stage_path,
     const char* p1_sheet_path,
-    const char* p2_sheet_path
+    const char* p2_sheet_path,
+    FighterPaletteTint p1_tint
 ) {
     if (!assets.img_initialized) {
         if ((IMG_Init(IMG_INIT_PNG) & IMG_INIT_PNG) == 0) {
@@ -228,7 +278,7 @@ bool assets_load_match(
         }
     }
 
-    auto load_ext = [&](const char* base_sheet) -> SDL_Texture* {
+    auto load_ext = [&](const char* base_sheet, FighterPaletteTint tint) -> SDL_Texture* {
         if (!base_sheet) return nullptr;
         char ext_path[128] = {};
         const char* dot = std::strrchr(base_sheet, '.');
@@ -236,19 +286,20 @@ bool assets_load_match(
             const size_t base_len = static_cast<size_t>(dot - base_sheet);
             std::memcpy(ext_path, base_sheet, base_len);
             std::snprintf(ext_path + base_len, sizeof(ext_path) - base_len, "_ext.png");
-            return load_png_texture(renderer, ext_path);
+            return load_png_texture(renderer, ext_path, tint);
         }
         return nullptr;
     };
 
-    assets.fighters[0]     = load_png_texture(renderer, p1_sheet_path);
+    assets.fighters[0]     = load_png_texture(renderer, p1_sheet_path, p1_tint);
     assets.fighters[1]     = load_png_texture(renderer, p2_sheet_path);
-    assets.fighters_ext[0] = load_ext(p1_sheet_path);
-    assets.fighters_ext[1] = load_ext(p2_sheet_path);
+    assets.fighters_ext[0] = load_ext(p1_sheet_path, p1_tint);
+    assets.fighters_ext[1] = load_ext(p2_sheet_path, FighterPaletteTint{});
     assets.fx_atlas        = load_png_texture(renderer, "assets/fx/fx_atlas.png");
     assets.hud_atlas       = load_png_texture(renderer, "assets/ui/hud_atlas.png");
     assets.hadouken        = load_png_texture(renderer, "assets/fx/hadouken.png");
     assets.bonus_props     = load_png_texture(renderer, "assets/fx/bonus_props.png");
+    assets.p1_hud_name     = nullptr;
 
     return (assets.fighters[0] != nullptr) && (assets.fighters[1] != nullptr);
 }
@@ -292,6 +343,7 @@ void assets_unload_match(MatchAssets& assets) {
     destroy(assets.hud_atlas);
     destroy(assets.hadouken);
     destroy(assets.bonus_props);
+    assets.p1_hud_name = nullptr;
 }
 
 }  // namespace sf2::render
