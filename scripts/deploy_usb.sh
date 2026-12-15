@@ -52,8 +52,8 @@ find_wsl_psp_drive() {
     local found
     found="$(
         cd /mnt/c 2>/dev/null || true
-        cmd.exe /c "for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do @if exist %d:\PSP\GAME echo %d:" < /dev/null 2>/dev/null \
-            | tr -d '\r' | head -n 1
+        cmd.exe /c "for %d in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do @if exist %d:/PSP/GAME echo %d:" < /dev/null 2>/dev/null \
+            | tr -d '\r ' | head -n 1 || true
     )"
     if [[ "$found" =~ ^[A-Z]:$ ]]; then
         echo "$found"
@@ -79,18 +79,27 @@ fi
 
 # 2. WSL2 automatic Windows USB drive fallback (no sudo mount needed)
 if [[ -z "${PSP_MOUNT:-}" ]] && WIN_DRIVE="$(find_wsl_psp_drive)"; then
-    WIN_EBOOT="$(wslpath -w "$EBOOT_ABS")"
+    WIN_EBOOT_DIR="$(wslpath -w "$(dirname "$EBOOT_ABS")")"
+    WIN_EBOOT_NAME="$(basename "$EBOOT_ABS")"
     WIN_DEST_DIR="${WIN_DRIVE}\\PSP\\GAME\\${GAME_DIR_NAME}"
-    WIN_DEST_FILE="${WIN_DEST_DIR}\\EBOOT.PBP"
 
     (
         cd /mnt/c 2>/dev/null || true
-        cmd.exe /c if not exist "${WIN_DEST_DIR}" mkdir "${WIN_DEST_DIR}" < /dev/null
-        cmd.exe /c copy /Y "${WIN_EBOOT}" "${WIN_DEST_FILE}" < /dev/null >/dev/null
+        rc=0
+        robocopy.exe "${WIN_EBOOT_DIR}" "${WIN_DEST_DIR}" "${WIN_EBOOT_NAME}" /NFL /NDL /NJH /NJS /NC /NS < /dev/null >/dev/null || rc=$?
+        if (( rc >= 8 )); then
+            echo "[ERRO] Falha ao copiar EBOOT.PBP via robocopy (codigo $rc)" >&2
+            exit 1
+        fi
         if [[ -n "$ASSETS_ABS" ]]; then
             WIN_ASSETS="$(wslpath -w "$ASSETS_ABS")"
             WIN_DEST_ASSETS="${WIN_DEST_DIR}\\assets"
-            cmd.exe /c xcopy "${WIN_ASSETS}" "${WIN_DEST_ASSETS}" /E /I /Y /Q < /dev/null >/dev/null
+            rc=0
+            robocopy.exe "${WIN_ASSETS}" "${WIN_DEST_ASSETS}" /MIR /NFL /NDL /NJH /NJS /NC /NS < /dev/null >/dev/null || rc=$?
+            if (( rc >= 8 )); then
+                echo "[ERRO] Falha ao sincronizar assets via robocopy (codigo $rc)" >&2
+                exit 1
+            fi
         fi
     )
     sync
