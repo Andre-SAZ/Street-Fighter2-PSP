@@ -269,7 +269,7 @@ void test_rollback_netcode_and_dizzy() {
 }
 
 void test_block5_mechanics() {
-    // 1. Per-character throw range: Zangief grabs at 60px, Ryu whiffs.
+    // 1. Strict per-character throw range: Zangief (64px) grabs at 60px, Ryu (50px) does StandPunch and whiffs/no knockdown.
     GameState z;
     sim_init_match(z, CharacterId::Zangief, CharacterId::Ryu, true);
     z.round_phase = RoundPhase::Fight;
@@ -280,18 +280,106 @@ void test_block5_mechanics() {
     r.round_phase = RoundPhase::Fight;
     r.fighters[0].x = to_fixed(300);
     r.fighters[1].x = to_fixed(360);
-    for (int i = 0; i < 10; ++i) {
-        const InputFrame in = (i == 0) ? InputFrame{static_cast<uint16_t>(kDirRight | kBtnHP)} : InputFrame{};
-        sim_step(z, in, InputFrame{});
-        sim_step(r, in, InputFrame{});
-    }
-    CHECK(z.fighters[1].action == FighterAction::Knockdown,
-          "Zangief throw (64px) must grab at 60px separation");
-    CHECK(r.fighters[1].action != FighterAction::Knockdown || r.fighters[1].health == kMaxHealth ||
-          r.fighters[1].health > z.fighters[1].health,
-          "Ryu throw (50px) must not out-range Zangief");
+    sim_step(z, InputFrame{static_cast<uint16_t>(kDirRight | kBtnHP)}, InputFrame{});
+    sim_step(r, InputFrame{static_cast<uint16_t>(kDirRight | kBtnHP)}, InputFrame{});
+    CHECK(z.fighters[0].current_move == MoveId::Throw,
+          "Zangief throw (64px) must trigger MoveId::Throw at 60px separation");
+    CHECK(r.fighters[0].current_move != MoveId::Throw,
+          "Ryu throw (50px) must NOT trigger MoveId::Throw at 60px separation");
 
-    // 2. Time Over judgement: higher HP wins, equal HP = draw.
+    // 2. 6-Button CrouchMK (no knockdown + special-cancellable) vs CrouchHK (sweep knockdown).
+    GameState mk, hk;
+    sim_init_match(mk, CharacterId::Ryu, CharacterId::Ken, true);
+    sim_init_match(hk, CharacterId::Ryu, CharacterId::Ken, true);
+    mk.fighters[0].x = to_fixed(300);
+    mk.fighters[1].x = to_fixed(350);
+    hk.fighters[0].x = to_fixed(300);
+    hk.fighters[1].x = to_fixed(350);
+    sim_step(mk, InputFrame{static_cast<uint16_t>(kDirDown | kBtnMK)}, InputFrame{});
+    sim_step(hk, InputFrame{static_cast<uint16_t>(kDirDown | kBtnHK)}, InputFrame{});
+    bool mk_connected = false;
+    for (int i = 0; i < 16; ++i) {
+        if (!mk_connected && mk.fighters[0].move_hit_connected && mk.hitstop_frames == 0) {
+            mk_connected = true;
+            // Buffer QCF + LP right after CrouchMK connects to special-cancel into Hadouken!
+            sim_step(mk, InputFrame{kDirDown}, InputFrame{});
+            sim_step(mk, InputFrame{static_cast<uint16_t>(kDirDown | kDirRight)}, InputFrame{});
+            sim_step(mk, InputFrame{static_cast<uint16_t>(kDirRight | kBtnLP)}, InputFrame{});
+        } else {
+            sim_step(mk, InputFrame{}, InputFrame{});
+        }
+        sim_step(hk, InputFrame{}, InputFrame{});
+    }
+    CHECK(mk.fighters[1].action != FighterAction::Knockdown && mk.fighters[1].health < kMaxHealth,
+          "CrouchMK must deal damage without sweeping into Knockdown");
+    CHECK(mk.fighters[0].current_move == MoveId::Hadouken,
+          "CrouchMK must special-cancel into Hadouken on hit");
+    CHECK(hk.fighters[1].action == FighterAction::Knockdown,
+          "CrouchHK sweep must cause FighterAction::Knockdown");
+
+    // 3. Dhalsim Far HP stretching Yoga limb vs Ryu Far HP at 105px separation.
+    GameState dh, ry;
+    sim_init_match(dh, CharacterId::Dhalsim, CharacterId::Guile, true);
+    sim_init_match(ry, CharacterId::Ryu, CharacterId::Guile, true);
+    const int16_t guile_start_hp = ry.fighters[1].health;
+    dh.fighters[0].x = to_fixed(280);
+    dh.fighters[1].x = to_fixed(385);
+    ry.fighters[0].x = to_fixed(280);
+    ry.fighters[1].x = to_fixed(385);
+    sim_step(dh, InputFrame{kBtnHP}, InputFrame{});
+    sim_step(ry, InputFrame{kBtnHP}, InputFrame{});
+    for (int i = 0; i < 16; ++i) {
+        sim_step(dh, InputFrame{}, InputFrame{});
+        sim_step(ry, InputFrame{}, InputFrame{});
+    }
+    CHECK(dh.fighters[1].health < guile_start_hp,
+          "Dhalsim Far HP must stretch and hit opponent at 105px");
+    CHECK(ry.fighters[1].health == guile_start_hp,
+          "Ryu Far HP must whiff at 105px");
+
+    // 4. Aerial Cross-Up Guard: airborne attacker crossing behind defender.x requires opposite block direction.
+    GameState cu_fail, cu_block;
+    sim_init_match(cu_fail, CharacterId::Ryu, CharacterId::Ken, true);
+    sim_init_match(cu_block, CharacterId::Ryu, CharacterId::Ken, true);
+    // P2 is at x=340 facing Left (-1), while airborne P1 has crossed behind to x=352!
+    GameState* gs_list[2] = {&cu_fail, &cu_block};
+    for (int k = 0; k < 2; ++k) {
+        GameState* gs = gs_list[k];
+        gs->fighters[0].x = to_fixed(352);
+        gs->fighters[0].y = kGroundY - to_fixed(24);
+        gs->fighters[0].vy = to_fixed(2);
+        gs->fighters[0].facing = -1;
+        gs->fighters[0].action = FighterAction::Jump;
+        gs->fighters[1].x = to_fixed(340);
+        gs->fighters[1].facing = -1;
+    }
+    // P2 holding Right (old "back") gets crossed up; P2 holding Left (away from P1 at x=352) blocks!
+    sim_step(cu_fail, InputFrame{kBtnMK}, InputFrame{kDirRight});
+    sim_step(cu_block, InputFrame{kBtnMK}, InputFrame{kDirLeft});
+    for (int i = 0; i < 10; ++i) {
+        sim_step(cu_fail, InputFrame{}, InputFrame{kDirRight});
+        sim_step(cu_block, InputFrame{}, InputFrame{kDirLeft});
+    }
+    CHECK(cu_fail.fighters[1].health < kMaxHealth,
+          "Aerial cross-up behind defender must break old guard direction");
+    CHECK(cu_block.fighters[1].health == kMaxHealth && cu_block.fighters[1].action == FighterAction::Blockstun,
+          "Holding away from crossed-up attacker's true X position must block");
+
+    // 5. Redizzy protection: hitting a Dizzy fighter locks dizzy meter accumulation until neutral recovery.
+    GameState dz;
+    sim_init_match(dz, CharacterId::Ryu, CharacterId::Ken, true);
+    dz.fighters[0].x = to_fixed(300);
+    dz.fighters[1].x = to_fixed(338);
+    dz.fighters[1].action = FighterAction::Dizzy;
+    dz.fighters[1].dizzy_frames = 120;
+    sim_step(dz, InputFrame{kBtnLP}, InputFrame{});
+    for (int i = 0; i < 8; ++i) {
+        sim_step(dz, InputFrame{}, InputFrame{});
+    }
+    CHECK(dz.fighters[1].redizzy_locked && dz.fighters[1].dizzy_meter == 0,
+          "Waking opponent from Dizzy with an attack must engage redizzy_locked");
+
+    // 6. Time Over judgement: higher HP wins, equal HP = draw.
     GameState t;
     sim_init(t);
     t.round_phase = RoundPhase::Fight;
