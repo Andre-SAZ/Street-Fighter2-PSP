@@ -22,6 +22,7 @@ struct WorldNpc {
     sf2::core::CharacterId challenger_char = sf2::core::CharacterId::Ken;
     const char* stage_path = "assets/stages/ryu.png";
     uint8_t cpu_difficulty = 2;
+    uint8_t sprite_row = 0;  // 0..15 row in assets/world/world_chars.png
 
     int16_t x = 0;
     int16_t y = 0;

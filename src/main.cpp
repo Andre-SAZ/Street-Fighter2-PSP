@@ -163,8 +163,8 @@ int main(int argc, char* argv[]) {
         sf2::render::assets_unload_match(assets);
         has_sprites = false;
         sf2::world::world_load_assets(world_assets, video.renderer);
-        const auto& dinfo = sf2::world::district_get_info(world_state.data.map_id);
-        sf2::platform::audio_set_stage_bgm(audio, dinfo.bgm_char);
+        const auto& mmeta = sf2::world::map_get_meta(world_state.data.map_id);
+        sf2::platform::audio_set_stage_bgm(audio, mmeta.bgm_char);
         input.cpu_difficulty = saved_option_cpu_diff;
         world_tour_spar = false;
         app_scene = sf2::scene::SceneId::WORLD_EXPLORE;
@@ -329,8 +329,8 @@ int main(int argc, char* argv[]) {
             app_scene == sf2::scene::SceneId::WORLD_TRAVEL) {
             if (app_scene == sf2::scene::SceneId::WORLD_EXPLORE ||
                 app_scene == sf2::scene::SceneId::WORLD_DIALOG) {
-                const auto& dinfo = sf2::world::district_get_info(world_state.data.map_id);
-                sf2::platform::audio_set_stage_bgm(audio, dinfo.bgm_char);
+                const auto& mmeta = sf2::world::map_get_meta(world_state.data.map_id);
+                sf2::platform::audio_set_stage_bgm(audio, mmeta.bgm_char);
             } else {
                 sf2::platform::audio_set_bgm(audio, sf2::platform::BgmTrack::Menu);
             }

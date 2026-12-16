@@ -487,21 +487,30 @@ void test_world_tour_masters_tilemap_and_save() {
     CHECK(active_count == 12 && locked_count == 5,
           "12 SF2 Turbo masters must be active and 4 New Challengers + Akuma locked");
 
-    // 2. All 4 Districts: walkable player spawns, NPC coordinates, wall sliding, and camera clamping
-    for (uint16_t d = 0; d < sf2::world::kNumDistricts; ++d) {
-        const auto& info = sf2::world::district_get_info(d);
-        CHECK(!sf2::world::tilemap_rect_collides(d, info.spawn_x, info.spawn_y, 6, 6),
-              "Every World Tour district spawn point must be walkable");
+    // 2. All 12 Maps (4 Exteriors + 8 Enterable Interiors): walkable spawns, door warps, NPCs, camera
+    for (uint16_t m = 0; m < sf2::world::kTotalMaps; ++m) {
+        const auto& meta = sf2::world::map_get_meta(m);
+        CHECK(!sf2::world::tilemap_rect_collides(m, meta.spawn_x, meta.spawn_y, 5, 5),
+              "Every World Tour map spawn point (exterior & interior) must be walkable");
+        for (uint8_t w = 0; w < meta.warp_count; ++w) {
+            const auto& warp = meta.warps[w];
+            CHECK(!sf2::world::tile_is_solid(sf2::world::tilemap_get(m, warp.tile_col, warp.tile_row)),
+                  "Every Door/Exit warp trigger tile must be walkable");
+            CHECK(!sf2::world::tilemap_rect_collides(warp.target_map, warp.target_x, warp.target_y, 5, 5),
+                  "Every Door/Exit warp destination must be walkable");
+        }
     }
-    // Verify all 16 NPC coordinates across the 4 districts are walkable
+    // Verify key NPC coordinates across exteriors & interiors are walkable
     const struct { uint16_t map_id; int16_t x; int16_t y; } kNpcChecks[] = {
-        {0, 120, 72}, {0, 456, 72}, {0, 456, 328}, {0, 168, 344},
-        {1, 120, 72}, {1, 456, 72}, {1, 456, 328}, {1, 152, 328},
-        {2, 120, 72}, {2, 456, 72}, {2, 456, 328}, {2, 152, 328},
-        {3, 320, 72}, {3, 120, 328}, {3, 488, 328}, {3, 184, 216},
+        {0, 216, 360},
+        {1, 456, 328}, {1, 152, 328},
+        {2, 152, 88},  {2, 152, 344},
+        {3, 120, 328}, {3, 488, 328}, {3, 184, 216},
+        {4, 160, 88},  {5, 160, 88},  {6, 160, 88},  {7, 160, 88},
+        {8, 160, 88},  {9, 160, 88},  {10, 160, 88}, {11, 160, 80},
     };
     for (const auto& nc : kNpcChecks) {
-        CHECK(!sf2::world::tilemap_rect_collides(nc.map_id, nc.x, nc.y, 6, 6),
+        CHECK(!sf2::world::tilemap_rect_collides(nc.map_id, nc.x, nc.y, 5, 5),
               "Every World Tour NPC spawn coordinate must be walkable");
     }
 

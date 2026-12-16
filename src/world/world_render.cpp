@@ -4,6 +4,7 @@
 #include "core/game_state.h"
 #include "render/menu_renderer.h"
 
+#include <SDL2/SDL_image.h>
 #include <cstdio>
 #include <cstring>
 
@@ -11,10 +12,11 @@ namespace sf2::world {
 
 namespace {
 
-constexpr int kAtlasCols = 8;
-constexpr int kAtlasRows = 2;
-constexpr int kAtlasW = kAtlasCols * kTileSize;  // 128 (<= 512 sceGu limit)
-constexpr int kAtlasH = kAtlasRows * kTileSize;  // 32
+constexpr int kTilesetCols = 16;
+constexpr int kCharW = 16;
+constexpr int kCharH = 24;
+constexpr int kAvatarSheetW = kCharW * 12;  // 192 px (4 dirs x 3 frames)
+constexpr int kAvatarSheetH = kCharH;       // 24 px
 
 constexpr uint32_t pack_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
     return static_cast<uint32_t>(r) |
@@ -23,141 +25,245 @@ constexpr uint32_t pack_rgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) {
            (static_cast<uint32_t>(a) << 24);
 }
 
-void put_tile_px(uint32_t* pixels, TileId tid, int x, int y, uint8_t r, uint8_t g, uint8_t b) {
-    if (x < 0 || x >= kTileSize || y < 0 || y >= kTileSize) return;
-    const int idx = static_cast<int>(tid);
-    const int ax = (idx % kAtlasCols) * kTileSize + x;
-    const int ay = (idx / kAtlasCols) * kTileSize + y;
-    pixels[ay * kAtlasW + ax] = pack_rgba(r, g, b, 255);
+uint32_t shade_rgba(uint8_t r, uint8_t g, uint8_t b, int num, int den) {
+    auto clamp8 = [](int v) -> uint8_t {
+        if (v < 0) return 0;
+        if (v > 255) return 255;
+        return static_cast<uint8_t>(v);
+    };
+    return pack_rgba(clamp8(r * num / den), clamp8(g * num / den), clamp8(b * num / den), 255);
 }
 
-void fill_tile_rect(
-    uint32_t* pixels, TileId tid,
-    int x0, int y0, int w, int h,
-    uint8_t r, uint8_t g, uint8_t b
-) {
-    for (int dy = 0; dy < h; ++dy) {
-        for (int dx = 0; dx < w; ++dx) {
-            put_tile_px(pixels, tid, x0 + dx, y0 + dy, r, g, b);
+void put_px(uint32_t* buf, int w, int h, int x, int y, uint32_t c) {
+    if (x >= 0 && x < w && y >= 0 && y < h) {
+        buf[y * w + x] = c;
+    }
+}
+
+void fill_px(uint32_t* buf, int w, int h, int x0, int y0, int rw, int rh, uint32_t c) {
+    for (int y = y0; y < y0 + rh; ++y) {
+        for (int x = x0; x < x0 + rw; ++x) {
+            put_px(buf, w, h, x, y, c);
         }
     }
 }
 
-void bake_overworld_tileset(uint32_t* px) {
-    // 0. Sidewalk
-    fill_tile_rect(px, TileId::Sidewalk, 0, 0, 16, 16, 146, 152, 162);
-    fill_tile_rect(px, TileId::Sidewalk, 1, 1, 14, 1, 164, 170, 180);
-    fill_tile_rect(px, TileId::Sidewalk, 1, 1, 1, 14, 164, 170, 180);
-    fill_tile_rect(px, TileId::Sidewalk, 0, 15, 16, 1, 114, 120, 130);
-    fill_tile_rect(px, TileId::Sidewalk, 15, 0, 1, 16, 114, 120, 130);
+// Bakes a 16x24 rounded 16-bit JRPG chibi sprite frame (matching assets/world/world_chars.png)
+// directly into the 192x24 dynamic Avatar sheet using the player's customized colors!
+void bake_avatar_frame(
+    uint32_t* sheet,
+    int dir,       // 0=Down, 1=Up, 2=Left, 3=Right
+    int step_idx,  // 0=StepL, 1=Idle, 2=StepR
+    uint8_t cr, uint8_t cg, uint8_t cb,
+    uint8_t tr, uint8_t tg, uint8_t tb,
+    uint8_t sr, uint8_t sg, uint8_t sb,
+    uint8_t hr, uint8_t hg, uint8_t hb
+) {
+    uint32_t tmp[kCharW * kCharH] = {};
+    const bool flip = (dir == 3);
+    const int d = flip ? 2 : dir;
 
-    // 1. Asphalt
-    fill_tile_rect(px, TileId::Asphalt, 0, 0, 16, 16, 48, 52, 62);
-    put_tile_px(px, TileId::Asphalt, 3, 4, 60, 64, 76);
-    put_tile_px(px, TileId::Asphalt, 11, 9, 40, 44, 52);
-    put_tile_px(px, TileId::Asphalt, 7, 13, 60, 64, 76);
+    const uint32_t kOutline = pack_rgba(24, 20, 32, 255);
+    const uint32_t kShadow  = pack_rgba(20, 22, 34, 140);
+    const uint32_t kBoot    = pack_rgba(56, 46, 52, 255);
+    const uint32_t kBootHi  = pack_rgba(88, 74, 82, 255);
+    const uint32_t kEyeCol  = pack_rgba(48, 108, 186, 255);
+    const uint32_t kWhite   = pack_rgba(250, 252, 255, 255);
 
-    // 2. RoadLine
-    fill_tile_rect(px, TileId::RoadLine, 0, 0, 16, 16, 48, 52, 62);
-    fill_tile_rect(px, TileId::RoadLine, 2, 7, 10, 2, 240, 196, 48);
+    const uint32_t c_hi  = shade_rgba(cr, cg, cb, 118, 100);
+    const uint32_t c_mid = pack_rgba(cr, cg, cb, 255);
+    const uint32_t c_lo  = shade_rgba(cr, cg, cb, 72, 100);
+    const uint32_t t_mid = pack_rgba(tr, tg, tb, 255);
+    const uint32_t t_lo  = shade_rgba(tr, tg, tb, 72, 100);
+    const uint32_t s_mid = pack_rgba(sr, sg, sb, 255);
+    const uint32_t s_lo  = shade_rgba(sr, sg, sb, 80, 100);
+    const uint32_t h_hi  = shade_rgba(hr, hg, hb, 132, 100);
+    const uint32_t h_mid = pack_rgba(hr, hg, hb, 255);
+    const uint32_t h_lo  = shade_rgba(hr, hg, hb, 68, 100);
 
-    // 3. Crosswalk
-    fill_tile_rect(px, TileId::Crosswalk, 0, 0, 16, 16, 48, 52, 62);
-    fill_tile_rect(px, TileId::Crosswalk, 2, 2, 12, 3, 226, 232, 240);
-    fill_tile_rect(px, TileId::Crosswalk, 2, 8, 12, 3, 226, 232, 240);
-    fill_tile_rect(px, TileId::Crosswalk, 2, 13, 12, 2, 226, 232, 240);
+    const int bob = (step_idx != 1) ? -1 : 0;
 
-    // 4. DojoFloor
-    fill_tile_rect(px, TileId::DojoFloor, 0, 0, 16, 16, 156, 106, 58);
-    for (int y = 3; y < 16; y += 4) {
-        fill_tile_rect(px, TileId::DojoFloor, 0, y, 16, 1, 120, 78, 38);
+    // Ground shadow
+    fill_px(tmp, kCharW, kCharH, 4, 21, 8, 2, kShadow);
+    fill_px(tmp, kCharW, kCharH, 3, 22, 10, 1, kShadow);
+
+    if (d == 0 || d == 1) {
+        const int l_off = (step_idx == 0) ? -1 : ((step_idx == 2) ? 1 : 0);
+        const int r_off = -l_off;
+        fill_px(tmp, kCharW, kCharH, 4, 18 + l_off, 3, 4, kOutline);
+        fill_px(tmp, kCharW, kCharH, 5, 18 + l_off, 2, 3, kBoot);
+        put_px(tmp, kCharW, kCharH, 5, 19 + l_off, kBootHi);
+
+        fill_px(tmp, kCharW, kCharH, 9, 18 + r_off, 3, 4, kOutline);
+        fill_px(tmp, kCharW, kCharH, 9, 18 + r_off, 2, 3, kBoot);
+        put_px(tmp, kCharW, kCharH, 10, 19 + r_off, kBootHi);
+
+        // Torso
+        fill_px(tmp, kCharW, kCharH, 3, 12 + bob, 10, 7, kOutline);
+        fill_px(tmp, kCharW, kCharH, 4, 13 + bob, 8, 5, c_mid);
+        fill_px(tmp, kCharW, kCharH, 5, 13 + bob, 6, 2, c_hi);
+        fill_px(tmp, kCharW, kCharH, 4, 17 + bob, 8, 1, c_lo);
+        if (d == 0) fill_px(tmp, kCharW, kCharH, 7, 13 + bob, 2, 2, s_lo);
+        fill_px(tmp, kCharW, kCharH, 4, 16 + bob, 8, 1, t_mid);
+        fill_px(tmp, kCharW, kCharH, 7, 16 + bob, 2, 2, t_lo);
+
+        // Arms
+        const int al_y = 13 + bob + ((step_idx == 0) ? 1 : ((step_idx == 2) ? -1 : 0));
+        const int ar_y = 13 + bob + ((step_idx == 0) ? -1 : ((step_idx == 2) ? 1 : 0));
+        fill_px(tmp, kCharW, kCharH, 2, al_y, 2, 5, kOutline);
+        put_px(tmp, kCharW, kCharH, 2, al_y + 1, c_lo);
+        put_px(tmp, kCharW, kCharH, 2, al_y + 3, s_mid);
+        fill_px(tmp, kCharW, kCharH, 12, ar_y, 2, 5, kOutline);
+        put_px(tmp, kCharW, kCharH, 13, ar_y + 1, c_lo);
+        put_px(tmp, kCharW, kCharH, 13, ar_y + 3, s_mid);
+
+        // Rounded chibi head outline
+        fill_px(tmp, kCharW, kCharH, 5, 2 + bob, 6, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 4, 3 + bob, 8, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 3, 4 + bob, 10, 7, kOutline);
+        fill_px(tmp, kCharW, kCharH, 4, 11 + bob, 8, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 5, 12 + bob, 6, 1, kOutline);
+
+        if (d == 0) {
+            fill_px(tmp, kCharW, kCharH, 4, 6 + bob, 8, 5, s_mid);
+            fill_px(tmp, kCharW, kCharH, 5, 11 + bob, 6, 1, s_lo);
+            fill_px(tmp, kCharW, kCharH, 5, 6 + bob, 6, 1, s_lo);
+            // 2px tall JRPG eyes
+            fill_px(tmp, kCharW, kCharH, 5, 8 + bob, 2, 2, kOutline);
+            put_px(tmp, kCharW, kCharH, 5, 8 + bob, kWhite);
+            put_px(tmp, kCharW, kCharH, 6, 9 + bob, kEyeCol);
+            fill_px(tmp, kCharW, kCharH, 9, 8 + bob, 2, 2, kOutline);
+            put_px(tmp, kCharW, kCharH, 9, 8 + bob, kWhite);
+            put_px(tmp, kCharW, kCharH, 10, 9 + bob, kEyeCol);
+            // 3-tone hair + headband
+            fill_px(tmp, kCharW, kCharH, 5, 3 + bob, 6, 1, h_mid);
+            fill_px(tmp, kCharW, kCharH, 4, 4 + bob, 8, 3, h_mid);
+            fill_px(tmp, kCharW, kCharH, 5, 4 + bob, 6, 1, h_hi);
+            put_px(tmp, kCharW, kCharH, 4, 6 + bob, h_lo);
+            put_px(tmp, kCharW, kCharH, 7, 6 + bob, h_lo);
+            put_px(tmp, kCharW, kCharH, 8, 6 + bob, h_lo);
+            put_px(tmp, kCharW, kCharH, 11, 6 + bob, h_lo);
+            fill_px(tmp, kCharW, kCharH, 3, 6 + bob, 1, 4, h_lo);
+            fill_px(tmp, kCharW, kCharH, 12, 6 + bob, 1, 4, h_lo);
+            fill_px(tmp, kCharW, kCharH, 4, 5 + bob, 8, 1, t_mid);
+        } else {
+            fill_px(tmp, kCharW, kCharH, 5, 3 + bob, 6, 1, h_mid);
+            fill_px(tmp, kCharW, kCharH, 4, 4 + bob, 8, 7, h_mid);
+            fill_px(tmp, kCharW, kCharH, 5, 4 + bob, 6, 2, h_hi);
+            fill_px(tmp, kCharW, kCharH, 5, 10 + bob, 6, 2, h_lo);
+            fill_px(tmp, kCharW, kCharH, 4, 5 + bob, 8, 1, t_mid);
+            fill_px(tmp, kCharW, kCharH, 7, 6 + bob, 2, 3, t_mid);
+        }
+    } else {
+        const int stride = (step_idx == 0) ? -2 : ((step_idx == 2) ? 2 : 0);
+        fill_px(tmp, kCharW, kCharH, 7 - stride / 2, 18, 4, 4, kOutline);
+        fill_px(tmp, kCharW, kCharH, 8 - stride / 2, 19, 2, 2, kBoot);
+        fill_px(tmp, kCharW, kCharH, 5 + stride / 2, 18, 4, 4, kOutline);
+        fill_px(tmp, kCharW, kCharH, 6 + stride / 2, 19, 2, 2, kBootHi);
+
+        fill_px(tmp, kCharW, kCharH, 4, 12 + bob, 8, 7, kOutline);
+        fill_px(tmp, kCharW, kCharH, 5, 13 + bob, 6, 5, c_mid);
+        fill_px(tmp, kCharW, kCharH, 5, 13 + bob, 3, 3, c_hi);
+        fill_px(tmp, kCharW, kCharH, 5, 16 + bob, 6, 1, t_mid);
+        const int arm_x = 6 + ((step_idx == 0) ? 1 : ((step_idx == 2) ? -1 : 0));
+        fill_px(tmp, kCharW, kCharH, arm_x, 13 + bob, 3, 5, kOutline);
+        fill_px(tmp, kCharW, kCharH, arm_x + 1, 14 + bob, 1, 2, c_lo);
+        put_px(tmp, kCharW, kCharH, arm_x + 1, 16 + bob, s_mid);
+
+        fill_px(tmp, kCharW, kCharH, 5, 2 + bob, 6, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 4, 3 + bob, 8, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 3, 4 + bob, 10, 7, kOutline);
+        fill_px(tmp, kCharW, kCharH, 4, 11 + bob, 8, 1, kOutline);
+        fill_px(tmp, kCharW, kCharH, 5, 12 + bob, 6, 1, kOutline);
+
+        fill_px(tmp, kCharW, kCharH, 4, 6 + bob, 5, 5, s_mid);
+        fill_px(tmp, kCharW, kCharH, 5, 11 + bob, 4, 1, s_lo);
+        fill_px(tmp, kCharW, kCharH, 5, 8 + bob, 2, 2, kOutline);
+        put_px(tmp, kCharW, kCharH, 5, 8 + bob, kWhite);
+        put_px(tmp, kCharW, kCharH, 6, 9 + bob, kEyeCol);
+
+        fill_px(tmp, kCharW, kCharH, 5, 3 + bob, 6, 1, h_mid);
+        fill_px(tmp, kCharW, kCharH, 4, 4 + bob, 8, 3, h_mid);
+        fill_px(tmp, kCharW, kCharH, 5, 4 + bob, 5, 1, h_hi);
+        fill_px(tmp, kCharW, kCharH, 8, 6 + bob, 4, 5, h_mid);
+        fill_px(tmp, kCharW, kCharH, 9, 9 + bob, 3, 2, h_lo);
+        fill_px(tmp, kCharW, kCharH, 4, 5 + bob, 8, 1, t_mid);
+        fill_px(tmp, kCharW, kCharH, 12, 5 + bob, 2, 2, t_mid);
     }
-    put_tile_px(px, TileId::DojoFloor, 8, 0, 120, 78, 38);
-    put_tile_px(px, TileId::DojoFloor, 8, 1, 120, 78, 38);
-    put_tile_px(px, TileId::DojoFloor, 8, 2, 120, 78, 38);
 
-    // 5. Tatami
-    fill_tile_rect(px, TileId::Tatami, 0, 0, 16, 16, 146, 168, 92);
-    for (int y = 1; y < 15; y += 2) {
-        fill_tile_rect(px, TileId::Tatami, 1, y, 14, 1, 158, 180, 102);
+    const int col = dir * 3 + step_idx;
+    const int ox = col * kCharW;
+    for (int y = 0; y < kCharH; ++y) {
+        for (int x = 0; x < kCharW; ++x) {
+            const int sx = flip ? (kCharW - 1 - x) : x;
+            sheet[y * kAvatarSheetW + ox + x] = tmp[y * kCharW + sx];
+        }
     }
-    fill_tile_rect(px, TileId::Tatami, 0, 0, 16, 1, 56, 86, 52);
-    fill_tile_rect(px, TileId::Tatami, 0, 15, 16, 1, 56, 86, 52);
-    fill_tile_rect(px, TileId::Tatami, 0, 0, 1, 16, 74, 104, 62);
+}
 
-    // 6. RingMat
-    fill_tile_rect(px, TileId::RingMat, 0, 0, 16, 16, 54, 96, 156);
-    fill_tile_rect(px, TileId::RingMat, 1, 1, 14, 14, 64, 110, 174);
-    fill_tile_rect(px, TileId::RingMat, 0, 15, 16, 1, 186, 48, 52);
-
-    // 7. PlazaTile
-    fill_tile_rect(px, TileId::PlazaTile, 0, 0, 16, 16, 176, 168, 152);
-    fill_tile_rect(px, TileId::PlazaTile, 0, 0, 8, 8, 192, 184, 168);
-    fill_tile_rect(px, TileId::PlazaTile, 8, 8, 8, 8, 192, 184, 168);
-    fill_tile_rect(px, TileId::PlazaTile, 0, 15, 16, 1, 138, 130, 116);
-
-    // 8. BrickWall
-    fill_tile_rect(px, TileId::BrickWall, 0, 0, 16, 16, 142, 62, 48);
-    for (int y = 0; y < 16; y += 4) {
-        fill_tile_rect(px, TileId::BrickWall, 0, y, 16, 1, 188, 174, 160);
-        const int off = ((y / 4) % 2 == 0) ? 0 : 4;
-        fill_tile_rect(px, TileId::BrickWall, off, y, 1, 4, 188, 174, 160);
-        fill_tile_rect(px, TileId::BrickWall, off + 8, y, 1, 4, 188, 174, 160);
+void ensure_avatar_texture_baked(SDL_Renderer* renderer, WorldAssets& assets, const AvatarProfile& av) {
+    const uint32_t key = static_cast<uint32_t>(av.palette_id) |
+                         (static_cast<uint32_t>(av.skin_tone) << 8) |
+                         (static_cast<uint32_t>(av.hair_color) << 16);
+    if (assets.avatar_tex && assets.avatar_bake_key == key) {
+        return;
+    }
+    if (!assets.avatar_tex) {
+        assets.avatar_tex = SDL_CreateTexture(
+            renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STATIC,
+            kAvatarSheetW, kAvatarSheetH
+        );
+        if (!assets.avatar_tex) return;
+        SDL_SetTextureBlendMode(assets.avatar_tex, SDL_BLENDMODE_BLEND);
     }
 
-    // 9. RoofTop
-    fill_tile_rect(px, TileId::RoofTop, 0, 0, 16, 16, 46, 56, 78);
-    for (int y = 3; y < 16; y += 4) {
-        fill_tile_rect(px, TileId::RoofTop, 0, y, 16, 1, 34, 42, 60);
+    const auto& pal = avatar_get_palette(av.palette_id);
+    const auto& skin = avatar_get_skin_tone(av.skin_tone);
+    const auto& hair = avatar_get_hair_color(av.hair_color);
+
+    uint32_t pixels[kAvatarSheetW * kAvatarSheetH] = {};
+    for (int d = 0; d < 4; ++d) {
+        for (int s = 0; s < 3; ++s) {
+            bake_avatar_frame(
+                pixels, d, s,
+                pal.cloth_r, pal.cloth_g, pal.cloth_b,
+                pal.trim_r, pal.trim_g, pal.trim_b,
+                skin.r, skin.g, skin.b,
+                hair.r, hair.g, hair.b
+            );
+        }
     }
-    fill_tile_rect(px, TileId::RoofTop, 0, 0, 16, 2, 72, 86, 112);
+    SDL_UpdateTexture(assets.avatar_tex, nullptr, pixels, kAvatarSheetW * static_cast<int>(sizeof(uint32_t)));
+    assets.avatar_bake_key = key;
+}
 
-    // 10. DojoWall
-    fill_tile_rect(px, TileId::DojoWall, 0, 0, 16, 16, 92, 58, 34);
-    fill_tile_rect(px, TileId::DojoWall, 2, 2, 12, 11, 232, 226, 210);
-    fill_tile_rect(px, TileId::DojoWall, 7, 2, 2, 11, 110, 72, 42);
-    fill_tile_rect(px, TileId::DojoWall, 2, 7, 12, 1, 110, 72, 42);
+void draw_jrpg_sheet_sprite(
+    SDL_Renderer* r,
+    SDL_Texture* sheet,
+    int row,
+    FacingDir facing,
+    bool walking,
+    uint16_t anim_ticks,
+    int center_x,
+    int foot_y,
+    int scale = 1
+) {
+    if (!sheet) return;
+    static constexpr int kWalkCycle[4] = {0, 1, 2, 1};
+    const int step = walking ? kWalkCycle[(anim_ticks / 7u) % 4u] : 1;
+    const int dir = static_cast<int>(facing) % 4;
+    const int col = dir * 3 + step;
 
-    // 11. NeonSign
-    fill_tile_rect(px, TileId::NeonSign, 0, 0, 16, 16, 72, 46, 68);
-    fill_tile_rect(px, TileId::NeonSign, 1, 3, 14, 10, 26, 32, 56);
-    fill_tile_rect(px, TileId::NeonSign, 2, 4, 12, 2, 248, 202, 52);
-    fill_tile_rect(px, TileId::NeonSign, 3, 8, 10, 3, 64, 224, 248);
-
-    // 12. Tree
-    fill_tile_rect(px, TileId::Tree, 0, 0, 16, 16, 146, 152, 162);
-    fill_tile_rect(px, TileId::Tree, 4, 11, 8, 4, 106, 72, 44);
-    fill_tile_rect(px, TileId::Tree, 2, 3, 12, 9, 38, 124, 54);
-    fill_tile_rect(px, TileId::Tree, 3, 1, 10, 8, 56, 164, 72);
-    fill_tile_rect(px, TileId::Tree, 5, 2, 5, 4, 88, 198, 96);
-
-    // 13. StreetProp
-    fill_tile_rect(px, TileId::StreetProp, 0, 0, 16, 16, 146, 152, 162);
-    fill_tile_rect(px, TileId::StreetProp, 5, 12, 6, 3, 64, 70, 82);
-    fill_tile_rect(px, TileId::StreetProp, 7, 4, 2, 9, 86, 94, 108);
-    fill_tile_rect(px, TileId::StreetProp, 5, 2, 6, 3, 250, 218, 92);
-
-    // 14. Fence
-    fill_tile_rect(px, TileId::Fence, 0, 0, 16, 16, 120, 126, 136);
-    fill_tile_rect(px, TileId::Fence, 0, 4, 16, 2, 72, 80, 96);
-    fill_tile_rect(px, TileId::Fence, 0, 10, 16, 2, 72, 80, 96);
-    for (int x = 2; x < 16; x += 5) {
-        fill_tile_rect(px, TileId::Fence, x, 2, 2, 13, 182, 192, 208);
-    }
-
-    // 15. Crate
-    fill_tile_rect(px, TileId::Crate, 0, 0, 16, 16, 112, 74, 38);
-    fill_tile_rect(px, TileId::Crate, 2, 2, 12, 12, 164, 114, 62);
-    for (int i = 2; i < 14; ++i) {
-        put_tile_px(px, TileId::Crate, i, i, 124, 82, 42);
-    }
+    SDL_Rect src{col * kCharW, row * kCharH, kCharW, kCharH};
+    const int dw = kCharW * scale;
+    const int dh = kCharH * scale;
+    SDL_Rect dst{center_x - dw / 2, foot_y - dh + 4 * scale, dw, dh};
+    SDL_RenderCopy(r, sheet, &src, &dst);
 }
 
 int fighter_to_select_grid_idx(sf2::core::CharacterId id) {
     for (int i = 0; i < 12; ++i) {
-        if (sf2::core::kSelectGridOrder[i] == id) {
-            return i;
-        }
+        if (sf2::core::kSelectGridOrder[i] == id) return i;
     }
     return 0;
 }
@@ -173,81 +279,6 @@ void draw_fighter_portrait(
     SDL_Rect src{(grid_idx % 6) * 64, (grid_idx / 6) * 64, 64, 64};
     SDL_Rect dst{x, y, w, h};
     SDL_RenderCopy(r, portraits_atlas, &src, &dst);
-}
-
-void draw_overworld_character(
-    SDL_Renderer* r,
-    int sx,
-    int sy,
-    FacingDir facing,
-    bool walking,
-    uint16_t anim_ticks,
-    uint8_t cloth_r, uint8_t cloth_g, uint8_t cloth_b,
-    uint8_t trim_r, uint8_t trim_g, uint8_t trim_b,
-    uint8_t skin_r = 238, uint8_t skin_g = 190, uint8_t skin_b = 148,
-    uint8_t hair_r = 48, uint8_t hair_g = 34, uint8_t hair_b = 28
-) {
-    const int step = walking ? (((anim_ticks / 7u) % 2u == 0u) ? -1 : 1) : 0;
-
-    // Ground shadow
-    SDL_SetRenderDrawColor(r, 20, 24, 32, 160);
-    SDL_Rect shadow{sx - 7, sy + 4, 14, 5};
-    SDL_RenderFillRect(r, &shadow);
-
-    // Boots / feet
-    SDL_SetRenderDrawColor(r, 52, 42, 36, 255);
-    SDL_Rect foot_l{sx - 5, sy + 3 + step, 4, 4};
-    SDL_Rect foot_r{sx + 1, sy + 3 - step, 4, 4};
-    SDL_RenderFillRect(r, &foot_l);
-    SDL_RenderFillRect(r, &foot_r);
-
-    // Outfit torso
-    SDL_SetRenderDrawColor(r, cloth_r, cloth_g, cloth_b, 255);
-    SDL_Rect torso{sx - 6, sy - 6, 12, 10};
-    SDL_RenderFillRect(r, &torso);
-
-    // Belt accent
-    SDL_SetRenderDrawColor(r, trim_r, trim_g, trim_b, 255);
-    SDL_Rect belt{sx - 6, sy, 12, 2};
-    SDL_RenderFillRect(r, &belt);
-
-    // Arms (skin tone)
-    SDL_SetRenderDrawColor(r, skin_r, skin_g, skin_b, 255);
-    SDL_Rect arm_l{sx - 8, sy - 5 - step, 2, 6};
-    SDL_Rect arm_r{sx + 6, sy - 5 + step, 2, 6};
-    SDL_RenderFillRect(r, &arm_l);
-    SDL_RenderFillRect(r, &arm_r);
-
-    // Head (skin tone)
-    SDL_Rect head{sx - 5, sy - 15, 10, 9};
-    SDL_RenderFillRect(r, &head);
-
-    // Hair
-    SDL_SetRenderDrawColor(r, hair_r, hair_g, hair_b, 255);
-    SDL_Rect hair{sx - 5, sy - 16, 10, 3};
-    SDL_RenderFillRect(r, &hair);
-
-    // Headband
-    SDL_SetRenderDrawColor(r, trim_r, trim_g, trim_b, 255);
-    SDL_Rect band{sx - 5, sy - 13, 10, 2};
-    SDL_RenderFillRect(r, &band);
-
-    // Directional eyes
-    if (facing != FacingDir::Up) {
-        SDL_SetRenderDrawColor(r, 24, 24, 32, 255);
-        int ex_l = sx - 3;
-        int ex_r = sx + 2;
-        if (facing == FacingDir::Left)  { ex_l = sx - 4; ex_r = sx - 1; }
-        if (facing == FacingDir::Right) { ex_l = sx + 0; ex_r = sx + 3; }
-        SDL_Rect eye_l{ex_l, sy - 10, 2, 2};
-        SDL_Rect eye_r{ex_r, sy - 10, 2, 2};
-        SDL_RenderFillRect(r, &eye_l);
-        SDL_RenderFillRect(r, &eye_r);
-    } else {
-        SDL_SetRenderDrawColor(r, hair_r, hair_g, hair_b, 255);
-        SDL_Rect back_hair{sx - 5, sy - 12, 10, 5};
-        SDL_RenderFillRect(r, &back_hair);
-    }
 }
 
 void draw_framed_box(
@@ -267,7 +298,6 @@ void draw_framed_box(
     SDL_RenderDrawRect(r, &inner);
 }
 
-// Draws up to 2 lines of text cleanly wrapped at max_chars per line.
 void draw_wrapped_text(SDL_Renderer* r, const char* text, int x, int y, int max_chars, int line_h) {
     if (!text) return;
     const size_t len = std::strlen(text);
@@ -298,9 +328,7 @@ void draw_wrapped_text(SDL_Renderer* r, const char* text, int x, int y, int max_
 int count_unlocked_moves(const AvatarProfile& av) {
     int count = 0;
     for (uint8_t i = 1; i < static_cast<uint8_t>(sf2::core::MoveId::Count); ++i) {
-        if ((av.unlocked_moves_mask & (1u << i)) != 0u) {
-            ++count;
-        }
+        if ((av.unlocked_moves_mask & (1u << i)) != 0u) ++count;
     }
     return count;
 }
@@ -328,42 +356,99 @@ bool is_story_target_npc(const WorldState& world, const WorldNpc& npc) {
 
 }  // namespace
 
+void unload_room_textures(WorldAssets& assets) {
+    for (int i = 0; i < 4; ++i) {
+        if (assets.room_tex[i]) {
+            SDL_DestroyTexture(assets.room_tex[i]);
+            assets.room_tex[i] = nullptr;
+        }
+    }
+    assets.loaded_room_id = 0xFFFFu;
+    assets.room_has_hd = false;
+    assets.room_is_quads = false;
+}
+
+void ensure_room_textures_loaded(SDL_Renderer* renderer, WorldAssets& assets, uint16_t map_id) {
+    if (assets.loaded_room_id == map_id) return;
+    unload_room_textures(assets);
+    assets.loaded_room_id = map_id;
+    if (!renderer) return;
+
+    const auto& meta = map_get_meta(map_id);
+    char path[96] = {};
+    if (!meta.is_interior) {
+        bool all_ok = true;
+        for (int q = 0; q < 4; ++q) {
+            std::snprintf(path, sizeof(path), "assets/world/maps/map_%02u_q%d.png", static_cast<unsigned>(map_id), q);
+            assets.room_tex[q] = IMG_LoadTexture(renderer, path);
+            if (!assets.room_tex[q]) {
+                all_ok = false;
+                break;
+            }
+        }
+        if (all_ok) {
+            assets.room_has_hd = true;
+            assets.room_is_quads = true;
+        } else {
+            unload_room_textures(assets);
+            assets.loaded_room_id = map_id;
+        }
+    } else {
+        std::snprintf(path, sizeof(path), "assets/world/maps/map_%02u.png", static_cast<unsigned>(map_id));
+        assets.room_tex[0] = IMG_LoadTexture(renderer, path);
+        if (assets.room_tex[0]) {
+            assets.room_has_hd = true;
+            assets.room_is_quads = false;
+        }
+    }
+}
+
 bool world_load_assets(WorldAssets& assets, SDL_Renderer* renderer) {
     world_unload_assets(assets);
     if (!renderer) return false;
 
-    uint32_t pixels[kAtlasW * kAtlasH] = {};
-    bake_overworld_tileset(pixels);
-
-    SDL_Texture* tex = SDL_CreateTexture(
-        renderer,
-        SDL_PIXELFORMAT_ABGR8888,
-        SDL_TEXTUREACCESS_STATIC,
-        kAtlasW,
-        kAtlasH
-    );
-    if (!tex) {
-        return false;
+    assets.tileset_tex = IMG_LoadTexture(renderer, "assets/world/world_tileset.png");
+    if (assets.tileset_tex) {
+        SDL_SetTextureBlendMode(assets.tileset_tex, SDL_BLENDMODE_BLEND);
     }
-    SDL_UpdateTexture(tex, nullptr, pixels, kAtlasW * static_cast<int>(sizeof(uint32_t)));
-    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-
-    assets.tileset_tex = tex;
-    assets.loaded = true;
-    return true;
+    assets.chars_tex = IMG_LoadTexture(renderer, "assets/world/world_chars.png");
+    if (assets.chars_tex) {
+        SDL_SetTextureBlendMode(assets.chars_tex, SDL_BLENDMODE_BLEND);
+    }
+    assets.masters_hd_tex = IMG_LoadTexture(renderer, "assets/world/world_masters_hd.png");
+    if (assets.masters_hd_tex) {
+        SDL_SetTextureBlendMode(assets.masters_hd_tex, SDL_BLENDMODE_BLEND);
+    }
+    assets.avatar_bake_key = 0xFFFFFFFFu;
+    assets.loaded = (assets.tileset_tex != nullptr) || (assets.masters_hd_tex != nullptr);
+    return assets.loaded;
 }
 
 void world_unload_assets(WorldAssets& assets) {
+    unload_room_textures(assets);
     if (assets.tileset_tex) {
         SDL_DestroyTexture(assets.tileset_tex);
         assets.tileset_tex = nullptr;
     }
+    if (assets.chars_tex) {
+        SDL_DestroyTexture(assets.chars_tex);
+        assets.chars_tex = nullptr;
+    }
+    if (assets.masters_hd_tex) {
+        SDL_DestroyTexture(assets.masters_hd_tex);
+        assets.masters_hd_tex = nullptr;
+    }
+    if (assets.avatar_tex) {
+        SDL_DestroyTexture(assets.avatar_tex);
+        assets.avatar_tex = nullptr;
+    }
+    assets.avatar_bake_key = 0xFFFFFFFFu;
     assets.loaded = false;
 }
 
 void world_render(
     SDL_Renderer* renderer,
-    const WorldAssets& assets,
+    WorldAssets& assets,
     const sf2::render::MenuAssets& menu_assets,
     const WorldState& world,
     sf2::scene::SceneId current_scene,
@@ -373,6 +458,8 @@ void world_render(
     const auto& pal = avatar_get_palette(av.palette_id);
     const auto& skin = avatar_get_skin_tone(av.skin_tone);
     const auto& hair = avatar_get_hair_color(av.hair_color);
+
+    ensure_avatar_texture_baked(renderer, assets, av);
 
     // =========================================================================
     // 0. WORLD_CREATE: First-Time Avatar Character Creation Screen
@@ -423,25 +510,19 @@ void world_render(
             }
         }
 
-        // Right-side Live Avatar & Style Preview Card
+        // Right-side Live 2x JRPG Avatar & Style Portrait Preview
         draw_framed_box(renderer, 322, 42, 142, 194, 14, 20, 38, 255);
         SDL_SetRenderDrawColor(renderer, 255, 212, 64, 255);
         const int nmw = sf2::render::measure_pixel_text(av.name, 1);
         sf2::render::draw_pixel_text(renderer, av.name, 393 - nmw / 2, 50, 1);
 
-        // Live animated overworld sprite
-        draw_overworld_character(
-            renderer, 358, 92, FacingDir::Down, true, static_cast<uint16_t>(ui_frame),
-            pal.cloth_r, pal.cloth_g, pal.cloth_b,
-            pal.trim_r, pal.trim_g, pal.trim_b,
-            skin.r, skin.g, skin.b,
-            hair.r, hair.g, hair.b
+        draw_jrpg_sheet_sprite(
+            renderer, assets.avatar_tex, 0, FacingDir::Down, true,
+            static_cast<uint16_t>(ui_frame), 358, 114, 2
         );
-        // Real Capcom portrait of selected base style
         draw_framed_box(renderer, 398, 66, 56, 56, 10, 14, 26, 255);
         draw_fighter_portrait(renderer, menu_assets.select_portraits, av.base_style, 402, 70, 48, 48);
 
-        // Color swatches (Outfit, Trim, Skin, Hair)
         SDL_SetRenderDrawColor(renderer, pal.cloth_r, pal.cloth_g, pal.cloth_b, 255);
         SDL_Rect sw1{334, 130, 26, 9}; SDL_RenderFillRect(renderer, &sw1);
         SDL_SetRenderDrawColor(renderer, pal.trim_r, pal.trim_g, pal.trim_b, 255);
@@ -477,7 +558,7 @@ void world_render(
     }
 
     // =========================================================================
-    // 1. WORLD_TRAVEL: World Map Fast Travel between the 4 Districts
+    // 1. WORLD_TRAVEL: World Map Fast Travel
     // =========================================================================
     if (current_scene == sf2::scene::SceneId::WORLD_TRAVEL) {
         SDL_SetRenderDrawColor(renderer, 12, 20, 44, 255);
@@ -492,7 +573,6 @@ void world_render(
             draw_framed_box(renderer, 24, 24, 432, 144, 20, 42, 82, 255);
         }
 
-        // Top Title Bar
         draw_framed_box(renderer, 8, 4, 464, 18, 14, 22, 46, 235);
         SDL_SetRenderDrawColor(renderer, 255, 214, 56, 255);
         sf2::render::draw_pixel_text(renderer, "WORLD TOUR - FAST TRAVEL MAP", 18, 9, 1);
@@ -501,25 +581,21 @@ void world_render(
         SDL_SetRenderDrawColor(renderer, 140, 238, 255, 255);
         sf2::render::draw_pixel_text(renderer, ch_title, 462 - chw, 9, 1);
 
-        // Draw District Pins on the World Map
+        const uint16_t cur_district = map_get_meta(world.data.map_id).parent_district;
         for (uint16_t i = 0; i < kNumDistricts; ++i) {
             const auto& d = district_get_info(i);
             const bool unlocked = world_is_district_unlocked(world.data, i);
             const bool sel = (world.travel_cursor == i);
-            const bool here = (world.data.map_id == i);
+            const bool here = (cur_district == i);
 
             if (sel && ((ui_frame / 10u) % 2u) == 0u) {
                 SDL_SetRenderDrawColor(renderer, 255, 224, 68, 255);
                 SDL_Rect ring{d.map_pin_x - 8, d.map_pin_y - 8, 16, 16};
                 SDL_RenderDrawRect(renderer, &ring);
             }
-            if (!unlocked) {
-                SDL_SetRenderDrawColor(renderer, 120, 126, 138, 255);
-            } else if (here) {
-                SDL_SetRenderDrawColor(renderer, 96, 244, 142, 255);
-            } else {
-                SDL_SetRenderDrawColor(renderer, 248, 86, 68, 255);
-            }
+            if (!unlocked) SDL_SetRenderDrawColor(renderer, 120, 126, 138, 255);
+            else if (here) SDL_SetRenderDrawColor(renderer, 96, 244, 142, 255);
+            else           SDL_SetRenderDrawColor(renderer, 248, 86, 68, 255);
             SDL_Rect pin{d.map_pin_x - 4, d.map_pin_y - 4, 8, 8};
             SDL_RenderFillRect(renderer, &pin);
 
@@ -529,13 +605,12 @@ void world_render(
             sf2::render::draw_pixel_text(renderer, num, d.map_pin_x + 7, d.map_pin_y - 4, 1);
         }
 
-        // Bottom District List Panel
         draw_framed_box(renderer, 8, 172, 464, 96, 14, 24, 52, 245);
         for (uint16_t i = 0; i < kNumDistricts; ++i) {
             const auto& d = district_get_info(i);
             const bool unlocked = world_is_district_unlocked(world.data, i);
             const bool sel = (world.travel_cursor == i);
-            const bool here = (world.data.map_id == i);
+            const bool here = (cur_district == i);
             const int ry = 179 + static_cast<int>(i) * 18;
 
             if (sel) {
@@ -543,7 +618,6 @@ void world_render(
                 SDL_Rect hi{14, ry - 2, 452, 15};
                 SDL_RenderFillRect(renderer, &hi);
             }
-
             char row_buf[64] = {};
             std::snprintf(
                 row_buf, sizeof(row_buf), "%u. %s  [%s]",
@@ -551,13 +625,9 @@ void world_render(
                 d.name,
                 !unlocked ? "LOCKED" : (here ? "HERE" : "OPEN")
             );
-            if (!unlocked) {
-                SDL_SetRenderDrawColor(renderer, 150, 156, 172, 255);
-            } else if (sel) {
-                SDL_SetRenderDrawColor(renderer, 255, 224, 68, 255);
-            } else {
-                SDL_SetRenderDrawColor(renderer, 224, 236, 252, 255);
-            }
+            if (!unlocked) SDL_SetRenderDrawColor(renderer, 150, 156, 172, 255);
+            else if (sel)  SDL_SetRenderDrawColor(renderer, 255, 224, 68, 255);
+            else           SDL_SetRenderDrawColor(renderer, 224, 236, 252, 255);
             sf2::render::draw_pixel_text(renderer, row_buf, 20, ry, 1);
 
             const int mw = sf2::render::measure_pixel_text(d.masters_summary, 1);
@@ -565,7 +635,6 @@ void world_render(
             sf2::render::draw_pixel_text(renderer, d.masters_summary, 460 - mw, ry, 1);
         }
 
-        // Footer Quest / Toast
         if (world.toast_timer > 0) {
             SDL_SetRenderDrawColor(renderer, 255, 136, 124, 255);
             sf2::render::draw_pixel_text(renderer, world.toast_msg, 20, 254, 1);
@@ -578,7 +647,7 @@ void world_render(
     }
 
     // =========================================================================
-    // 2. WORLD_CUSTOMIZE: Full Avatar & Moveset Customization Screen
+    // 2. WORLD_CUSTOMIZE
     // =========================================================================
     if (current_scene == sf2::scene::SceneId::WORLD_CUSTOMIZE) {
         SDL_SetRenderDrawColor(renderer, 16, 24, 46, 255);
@@ -629,18 +698,15 @@ void world_render(
             sf2::render::draw_pixel_text(renderer, lines[row], 22, ry, 1);
         }
 
-        // Right-side Live Avatar Preview Card
+        // Right-side Live 2x JRPG Avatar Preview Card
         draw_framed_box(renderer, 322, 38, 142, 118, 14, 20, 38, 255);
         SDL_SetRenderDrawColor(renderer, 255, 212, 64, 255);
         const int nw = sf2::render::measure_pixel_text(av.name, 1);
         sf2::render::draw_pixel_text(renderer, av.name, 393 - nw / 2, 44, 1);
 
-        draw_overworld_character(
-            renderer, 360, 86, FacingDir::Down, true, static_cast<uint16_t>(ui_frame),
-            pal.cloth_r, pal.cloth_g, pal.cloth_b,
-            pal.trim_r, pal.trim_g, pal.trim_b,
-            skin.r, skin.g, skin.b,
-            hair.r, hair.g, hair.b
+        draw_jrpg_sheet_sprite(
+            renderer, assets.avatar_tex, 0, FacingDir::Down, true,
+            static_cast<uint16_t>(ui_frame), 360, 102, 2
         );
         draw_framed_box(renderer, 404, 58, 50, 50, 10, 14, 26, 255);
         draw_fighter_portrait(renderer, menu_assets.select_portraits, av.base_style, 407, 61, 44, 44);
@@ -657,7 +723,7 @@ void world_render(
         SDL_SetRenderDrawColor(renderer, 124, 242, 152, 255);
         sf2::render::draw_pixel_text(renderer, stat3, 330, 138, 1);
 
-        // 17-Master Status Card with Real Portrait!
+        // 17-Master Status Card with Real Portrait
         draw_framed_box(renderer, 322, 162, 142, 78, 14, 20, 38, 255);
         if (m_def.implemented) {
             draw_fighter_portrait(renderer, menu_assets.select_portraits, m_def.fighter_id, 328, 170, 44, 44);
@@ -691,82 +757,114 @@ void world_render(
     }
 
     // =========================================================================
-    // 3. WORLD_EXPLORE & WORLD_DIALOG: Scrolling 16x16 District Tilemap
+    // 3. WORLD_EXPLORE & WORLD_DIALOG: 32-bit PSP HD Rooms (with Tilemap Fallback)
     // =========================================================================
-    SDL_SetRenderDrawColor(renderer, 24, 28, 38, 255);
+    const auto& meta = map_get_meta(world.data.map_id);
+    ensure_room_textures_loaded(renderer, assets, world.data.map_id);
+
+    SDL_SetRenderDrawColor(renderer, meta.is_interior ? 10 : 18, meta.is_interior ? 12 : 24, meta.is_interior ? 20 : 36, 255);
     SDL_RenderClear(renderer);
 
-    const int16_t start_col = static_cast<int16_t>(world.cam_x / kTileSize);
-    const int16_t start_row = static_cast<int16_t>(world.cam_y / kTileSize);
-    const int16_t end_col = static_cast<int16_t>((world.cam_x + sf2::core::kViewportWidth) / kTileSize + 1);
-    const int16_t end_row = static_cast<int16_t>((world.cam_y + sf2::core::kViewportHeight) / kTileSize + 1);
-
-    for (int16_t r = start_row; r <= end_row && r < kMapRows; ++r) {
-        if (r < 0) continue;
-        for (int16_t c = start_col; c <= end_col && c < kMapCols; ++c) {
-            if (c < 0) continue;
-            const TileId tid = tilemap_get(world.data.map_id, c, r);
-            const int tidx = static_cast<int>(tid);
-            SDL_Rect dst{
-                c * kTileSize - world.cam_x,
-                r * kTileSize - world.cam_y,
-                kTileSize,
-                kTileSize
-            };
-            if (assets.tileset_tex) {
-                SDL_Rect src{
-                    (tidx % kAtlasCols) * kTileSize,
-                    (tidx / kAtlasCols) * kTileSize,
-                    kTileSize,
-                    kTileSize
+    if (assets.room_has_hd) {
+        if (assets.room_is_quads) {
+            constexpr int kQuadW = 320;
+            constexpr int kQuadH = 208;
+            for (int q = 0; q < 4; ++q) {
+                if (!assets.room_tex[q]) continue;
+                SDL_Rect dst{
+                    (q % 2) * kQuadW - world.cam_x,
+                    (q / 2) * kQuadH - world.cam_y,
+                    kQuadW,
+                    kQuadH
                 };
-                SDL_RenderCopy(renderer, assets.tileset_tex, &src, &dst);
-            } else {
-                const bool solid = tile_is_solid(tid);
-                SDL_SetRenderDrawColor(renderer, solid ? 128 : 82, solid ? 64 : 90, solid ? 54 : 104, 255);
-                SDL_RenderFillRect(renderer, &dst);
+                SDL_RenderCopy(renderer, assets.room_tex[q], nullptr, &dst);
+            }
+        } else if (assets.room_tex[0]) {
+            SDL_Rect dst{
+                -world.cam_x,
+                -world.cam_y,
+                meta.cols * kTileSize,
+                meta.rows * kTileSize
+            };
+            SDL_RenderCopy(renderer, assets.room_tex[0], nullptr, &dst);
+        }
+    } else {
+        for (int16_t r = 0; r < meta.rows; ++r) {
+            const int dy = r * kTileSize - world.cam_y;
+            if (dy + kTileSize < 0 || dy > sf2::core::kViewportHeight) continue;
+            for (int16_t c = 0; c < meta.cols; ++c) {
+                const int dx = c * kTileSize - world.cam_x;
+                if (dx + kTileSize < 0 || dx > sf2::core::kViewportWidth) continue;
+
+                const TileId tid = tilemap_get(world.data.map_id, c, r);
+                const int tidx = static_cast<int>(tid);
+                SDL_Rect dst{dx, dy, kTileSize, kTileSize};
+                if (assets.tileset_tex) {
+                    SDL_Rect src{
+                        (tidx % kTilesetCols) * kTileSize,
+                        (tidx / kTilesetCols) * kTileSize,
+                        kTileSize,
+                        kTileSize
+                    };
+                    SDL_RenderCopy(renderer, assets.tileset_tex, &src, &dst);
+                } else {
+                    const bool solid = tile_is_solid(tid);
+                    SDL_SetRenderDrawColor(renderer, solid ? 128 : 82, solid ? 64 : 90, solid ? 54 : 104, 255);
+                    SDL_RenderFillRect(renderer, &dst);
+                }
             }
         }
     }
 
-    // District Landmarks
-    const auto& dinfo = district_get_info(world.data.map_id);
-    SDL_SetRenderDrawColor(renderer, 248, 214, 92, 255);
+    // Building / Room Landmarks
+    SDL_SetRenderDrawColor(renderer, 255, 224, 96, 255);
     for (int i = 0; i < 3; ++i) {
-        if (dinfo.landmarks[i].label && dinfo.landmarks[i].label[0] != '\0') {
+        if (meta.landmarks[i].label && meta.landmarks[i].label[0] != '\0') {
             sf2::render::draw_pixel_text(
-                renderer, dinfo.landmarks[i].label,
-                dinfo.landmarks[i].x - world.cam_x,
-                dinfo.landmarks[i].y - world.cam_y,
+                renderer, meta.landmarks[i].label,
+                meta.landmarks[i].x - world.cam_x,
+                meta.landmarks[i].y - world.cam_y,
                 1
             );
         }
     }
 
-    // Draw NPCs / Masters + Quest / Teachable Indicators
+    // Draw NPCs (32-bit HD Master Sprites from world_masters_hd.png, or chars_tex for trainees)
     for (uint8_t i = 0; i < world.npc_count; ++i) {
         const auto& n = world.npcs[i];
         const int sx = n.x - world.cam_x;
         const int sy = n.y - world.cam_y;
-        draw_overworld_character(
-            renderer, sx, sy, n.facing, false, 0,
-            n.primary_r, n.primary_g, n.primary_b,
-            n.accent_r, n.accent_g, n.accent_b
-        );
+        int label_y = sy - 28;
+
+        if (n.is_master && n.sprite_row < 12 && assets.masters_hd_tex) {
+            const int breathe = (((ui_frame + i * 17u) / 28u) % 2u == 0u) ? 0 : -1;
+            // Soft ground shadow
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 12, 14, 24, 130);
+            SDL_Rect sh{sx - 9, sy + 2, 18, 5};
+            SDL_RenderFillRect(renderer, &sh);
+
+            SDL_Rect src{static_cast<int>(n.sprite_row) * 32, 0, 32, 32};
+            SDL_Rect dst{sx - 16, sy - 27 + breathe, 32, 32};
+            const SDL_RendererFlip flip = (n.facing == FacingDir::Left) ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE;
+            SDL_RenderCopyEx(renderer, assets.masters_hd_tex, &src, &dst, 0.0, nullptr, flip);
+            label_y = sy - 35;
+        } else {
+            draw_jrpg_sheet_sprite(renderer, assets.chars_tex, n.sprite_row, n.facing, false, 0, sx, sy, 1);
+        }
 
         const int nw = sf2::render::measure_pixel_text(n.name, 1);
         SDL_SetRenderDrawColor(renderer, n.is_master ? 255 : 178, n.is_master ? 218 : 226, n.is_master ? 68 : 255, 255);
-        sf2::render::draw_pixel_text(renderer, n.name, sx - nw / 2, sy - 26, 1);
+        sf2::render::draw_pixel_text(renderer, n.name, sx - nw / 2, label_y, 1);
 
-        // Floating Quest / New Move indicator
         if (current_scene == sf2::scene::SceneId::WORLD_EXPLORE &&
             world.nearby_npc_idx == static_cast<int8_t>(i)) {
             if (((ui_frame / 16u) % 2u) == 0u) {
                 const char* prompt = "X: TALK";
                 const int pw = sf2::render::measure_pixel_text(prompt, 1);
-                draw_framed_box(renderer, sx - pw / 2 - 5, sy - 41, pw + 10, 13, 16, 28, 64, 230);
+                draw_framed_box(renderer, sx - pw / 2 - 5, label_y - 15, pw + 10, 13, 16, 28, 64, 230);
                 SDL_SetRenderDrawColor(renderer, 120, 246, 152, 255);
-                sf2::render::draw_pixel_text(renderer, prompt, sx - pw / 2, sy - 38, 1);
+                sf2::render::draw_pixel_text(renderer, prompt, sx - pw / 2, label_y - 12, 1);
             }
         } else {
             const bool quest_tgt = is_story_target_npc(world, n);
@@ -774,31 +872,30 @@ void world_render(
             if (quest_tgt || can_teach) {
                 const int bob = ((ui_frame / 14u) % 2u == 0u) ? 0 : -2;
                 const char* badge = quest_tgt ? "!" : "+";
-                draw_framed_box(renderer, sx - 6, sy - 40 + bob, 12, 12, quest_tgt ? 186 : 36, quest_tgt ? 42 : 128, quest_tgt ? 46 : 72, 240);
+                draw_framed_box(renderer, sx - 6, label_y - 14 + bob, 12, 12, quest_tgt ? 186 : 36, quest_tgt ? 42 : 128, quest_tgt ? 46 : 72, 240);
                 SDL_SetRenderDrawColor(renderer, 255, 236, 92, 255);
-                sf2::render::draw_pixel_text(renderer, badge, sx - 2, sy - 37 + bob, 1);
+                sf2::render::draw_pixel_text(renderer, badge, sx - 2, label_y - 11 + bob, 1);
             }
         }
     }
 
-    // Draw Player Avatar
-    draw_overworld_character(
+    // Draw Player Avatar (16x24 Dynamic JRPG Chibi Sprite!)
+    draw_jrpg_sheet_sprite(
         renderer,
-        world.data.player_x - world.cam_x,
-        world.data.player_y - world.cam_y,
+        assets.avatar_tex,
+        0,
         static_cast<FacingDir>(world.data.player_facing % 4u),
         world.is_walking && (current_scene == sf2::scene::SceneId::WORLD_EXPLORE),
         world.walk_anim_ticks,
-        pal.cloth_r, pal.cloth_g, pal.cloth_b,
-        pal.trim_r, pal.trim_g, pal.trim_b,
-        skin.r, skin.g, skin.b,
-        hair.r, hair.g, hair.b
+        world.data.player_x - world.cam_x,
+        world.data.player_y - world.cam_y,
+        1
     );
 
     // Top HUD Banner + Story Quest Bar
     draw_framed_box(renderer, 4, 4, 472, 28, 14, 22, 44, 224);
     SDL_SetRenderDrawColor(renderer, 255, 212, 56, 255);
-    sf2::render::draw_pixel_text(renderer, dinfo.name, 10, 8, 1);
+    sf2::render::draw_pixel_text(renderer, meta.name, 10, 8, 1);
 
     char hud_r[48] = {};
     std::snprintf(
@@ -825,7 +922,7 @@ void world_render(
         sf2::render::draw_pixel_text(renderer, world.banner_sub, 240 - sw / 2, 128, 1);
     }
 
-    // Dialog Box Overlay (WORLD_DIALOG) vs Explore Bottom Bar (WORLD_EXPLORE)
+    // Dialog Box Overlay vs Explore Bottom Bar
     if (current_scene == sf2::scene::SceneId::WORLD_DIALOG &&
         world.active_npc_idx >= 0 && world.active_npc_idx < world.npc_count) {
         const auto& npc = world.npcs[world.active_npc_idx];
@@ -833,8 +930,6 @@ void world_render(
         const uint8_t aff = world.data.master_affinity[static_cast<uint8_t>(npc.master_id)];
 
         draw_framed_box(renderer, 8, 152, 464, 116, 16, 26, 56, 245);
-
-        // Real Capcom Portrait on Left Side of Dialog!
         draw_framed_box(renderer, 14, 158, 58, 58, 10, 14, 28, 255);
         draw_fighter_portrait(renderer, menu_assets.select_portraits, npc.challenger_char, 17, 161, 52, 52);
 
@@ -847,7 +942,6 @@ void world_render(
         SDL_SetRenderDrawColor(renderer, 255, 214, 58, 255);
         sf2::render::draw_pixel_text(renderer, header, 78, 160, 1);
 
-        // Show next teachable move & required affinity right inside dialog
         if (npc.is_master) {
             char teach_info[64] = {};
             bool found_locked = false;
@@ -902,6 +996,14 @@ void world_render(
             SDL_SetRenderDrawColor(renderer, 206, 222, 244, 255);
             sf2::render::draw_pixel_text(renderer, "D-PAD:MOVE  X:TALK  SQ:AVATAR  TRI:TRAVEL  O:TITLE", 12, 256, 1);
         }
+    }
+
+    // Smooth black fade overlay during door/room transitions
+    if (world.fade_alpha > 0) {
+        SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, world.fade_alpha);
+        SDL_Rect full{0, 0, sf2::core::kViewportWidth, sf2::core::kViewportHeight};
+        SDL_RenderFillRect(renderer, &full);
     }
 
     SDL_RenderPresent(renderer);

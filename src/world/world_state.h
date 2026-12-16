@@ -15,8 +15,20 @@
 namespace sf2::world {
 
 // Lightweight overworld textures (strictly freed before entering FIGHT_1V1!).
+// On-demand room cache keeps active VRAM ~1.2 MB (well within PSP-1000 32 MB RAM).
 struct WorldAssets {
-    SDL_Texture* tileset_tex = nullptr;  // 128x32 baked 16x16 tileset (~16 KB VRAM)
+    SDL_Texture* tileset_tex = nullptr;     // assets/world/world_tileset.png (fallback)
+    SDL_Texture* chars_tex = nullptr;       // assets/world/world_chars.png (192x384)
+    SDL_Texture* masters_hd_tex = nullptr;  // assets/world/world_masters_hd.png (384x32)
+    SDL_Texture* avatar_tex = nullptr;      // Dynamically baked 192x24 JRPG avatar sheet
+    uint32_t avatar_bake_key = 0xFFFFFFFFu;
+
+    // On-demand 32-bit PSP room textures (4 x 320x208 for exteriors, or 1 x 320x240 for interiors)
+    SDL_Texture* room_tex[4] = {nullptr, nullptr, nullptr, nullptr};
+    uint16_t loaded_room_id = 0xFFFFu;
+    bool room_has_hd = false;
+    bool room_is_quads = false;
+
     bool loaded = false;
 };
 
@@ -33,23 +45,28 @@ struct WorldState {
     int8_t nearby_npc_idx = -1;
     int8_t active_npc_idx = -1;
 
+    // Smooth room warp fade transition (0=idle, 1=fading out, 2=fading in)
+    uint8_t fade_phase = 0;
+    uint8_t fade_alpha = 0;
+    WarpTrigger pending_warp = {};
+    uint8_t warp_cooldown = 0;
+
     // WORLD_CREATE state
-    uint8_t create_cursor = 0;  // 0=Name, 1=Style, 2=Build, 3=Outfit, 4=Skin, 5=Hair, 6=Start!
+    uint8_t create_cursor = 0;
     uint8_t create_name_preset = 0;
     bool create_editing_name = false;
     uint8_t create_name_char_idx = 0;
 
     // WORLD_DIALOG state
-    uint8_t dialog_cursor = 0;  // 0=TALK, 1=SPAR/FIGHT, 2=LEARN MOVE, 3=LEAVE
+    uint8_t dialog_cursor = 0;
     const char* dialog_text = "";
 
     // WORLD_CUSTOMIZE state
-    // 0=Style, 1=Outfit, 2=Skin, 3=Hair, 4..7=Specials 1..4, 8=Masters Roster, 9=Save & Return
     uint8_t customize_cursor = 0;
     uint8_t master_view_idx = 0;
 
     // WORLD_TRAVEL state
-    uint8_t travel_cursor = 0;  // 0..3 districts
+    uint8_t travel_cursor = 0;
 
     // Transient HUD toast notification
     char toast_msg[64] = {};
@@ -76,10 +93,8 @@ const char* world_get_chapter_title(uint8_t chapter);
 const char* world_get_quest_objective(const WorldTourSave& data);
 bool world_master_can_teach_now(const WorldTourSave& data, MasterId mid);
 int world_count_masters_defeated(const WorldTourSave& data);
-bool world_is_district_unlocked(const WorldTourSave& data, uint16_t map_id);
+bool world_is_district_unlocked(const WorldTourSave& data, uint16_t district_id);
 
-// Steps WORLD_CREATE, WORLD_EXPLORE, WORLD_DIALOG, WORLD_CUSTOMIZE, or WORLD_TRAVEL at 60 Hz.
-// Returns the next active SceneId; if transitioning to SceneId::FIGHT_1V1, fills out_fight.
 sf2::scene::SceneId world_update(
     WorldState& world,
     sf2::scene::SceneId current_scene,
@@ -89,12 +104,11 @@ sf2::scene::SceneId world_update(
     bool& out_play_confirm
 );
 
-// Receives 1v1 combat outcome when returning from FIGHT_1V1 back to WORLD_EXPLORE.
 void world_on_fight_complete(WorldState& world, const sf2::scene::FightResult& result);
 
 void world_render(
     SDL_Renderer* renderer,
-    const WorldAssets& assets,
+    WorldAssets& assets,
     const sf2::render::MenuAssets& menu_assets,
     const WorldState& world,
     sf2::scene::SceneId current_scene,

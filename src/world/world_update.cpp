@@ -7,8 +7,8 @@ namespace sf2::world {
 
 namespace {
 
-constexpr int16_t kPlayerHalfW = 6;
-constexpr int16_t kPlayerHalfH = 6;
+constexpr int16_t kPlayerHalfW = 5;
+constexpr int16_t kPlayerHalfH = 5;
 constexpr int16_t kWalkSpeed = 2;
 constexpr int16_t kInteractRadius = 26;
 
@@ -74,6 +74,7 @@ WorldNpc make_master_npc(
         m.fighter_id,
         stage_path,
         cpu_diff,
+        static_cast<uint8_t>(mid),  // rows 0..11 in world_chars.png match MasterId 0..11!
         x,
         y,
         FacingDir::Down,
@@ -94,7 +95,6 @@ bool collides_with_any_npc(const WorldState& world, int16_t x, int16_t y) {
     return false;
 }
 
-// Ordered list of all teachable special moves for cycling inside WORLD_CUSTOMIZE.
 constexpr sf2::core::MoveId kSelectableSpecials[] = {
     sf2::core::MoveId::None,
     sf2::core::MoveId::Hadouken,
@@ -115,7 +115,6 @@ constexpr sf2::core::MoveId kSelectableSpecials[] = {
 };
 constexpr int kNumSelectableSpecials = static_cast<int>(sizeof(kSelectableSpecials) / sizeof(kSelectableSpecials[0]));
 
-// All 12 SF2 Turbo base fighting styles!
 constexpr sf2::core::CharacterId kAllBaseStyles[12] = {
     sf2::core::CharacterId::Ryu,
     sf2::core::CharacterId::Ken,
@@ -164,75 +163,48 @@ sf2::core::MoveId cycle_unlocked_special(const AvatarProfile& av, sf2::core::Mov
 const char* get_story_talk_line(const WorldState& world, const WorldNpc& npc) {
     const uint8_t ch = world.data.story_chapter;
     const uint8_t st = world.data.story_step;
-
-    if (!npc.is_master) {
-        return npc.talk_line;
-    }
+    if (!npc.is_master) return npc.talk_line;
 
     if (ch == 1) {
         if (npc.master_id == MasterId::Ryu) {
-            if (st == 0) {
-                return "WELCOME, NEW FIGHTER! TEST YOUR SPIRIT AGAINST KEN AT THE STREET RING!";
-            }
-            return "YOUR KI GROWS STRONGER. SPEAK WITH CHUN-LI AT ICPO PLAZA SOON.";
+            return (st == 0)
+                ? "WELCOME TO SUZAKU DOJO! TEST YOUR SPIRIT AGAINST KEN INSIDE THE FIGHT CLUB!"
+                : "YOUR KI GROWS STRONGER. VISIT CHUN-LI AT ICPO METRO HQ SOON.";
         }
         if (npc.master_id == MasterId::Ken) {
-            if (st <= 1) {
-                return "SO RYU SENT YOU? STEP INTO THE RING AND SHOW ME WHAT YOU GOT!";
-            }
-            return "NICE FIGHT! CHUN-LI AT ICPO PLAZA HAS A LEAD ON SHADALOO!";
+            return (st <= 1)
+                ? "SO RYU SENT YOU? STEP INTO THE RING AND SHOW ME WHAT YOU GOT!"
+                : "NICE FIGHT! HEAD OVER TO ICPO HQ — CHUN-LI HAS A LEAD ON SHADALOO!";
         }
         if (npc.master_id == MasterId::ChunLi) {
-            if (st < 2) {
-                return "ICPO IS TRACKING SHADALOO! DEFEAT KEN FIRST SO I KNOW YOU ARE READY.";
-            }
-            return "SHADALOO IS RECRUITING AT PACIFIC HARBOR! PRESS TRIANGLE TO FLY THERE!";
+            return (st < 2)
+                ? "ICPO IS TRACKING SHADALOO! DEFEAT KEN AT FIGHT CLUB FIRST SO I KNOW YOU ARE READY."
+                : "SHADALOO IS RECRUITING AT PACIFIC HARBOR! PRESS TRIANGLE TO FLY THERE!";
         }
     } else if (ch == 2) {
         if (npc.master_id == MasterId::Guile) {
-            if (st == 0) {
-                return "SHADALOO AGENTS HIT THESE DOCKS. BEAT ME IN A SPAR TO EARN MY INTEL!";
-            }
-            return "HEAD TO THE WORLD ARENA GROUNDS. BALROG IS RUNNING SHADALOO'S RING!";
+            return (st == 0)
+                ? "SHADALOO AGENTS HIT THESE DOCKS. BEAT ME IN THIS HANGAR TO EARN MY INTEL!"
+                : "HEAD TO WORLD ARENA GROUNDS. BALROG IS RUNNING SHADALOO'S VEGAS PIT!";
         }
-        if (npc.master_id == MasterId::Honda) {
-            return "SHADALOO RUFFIANS TRIED TO CRASH MY PIER! LET US TRAIN SUMO!";
-        }
-        if (npc.master_id == MasterId::Blanka) {
-            return "GRRR! STRANGE SOLDIERS IN CAPE CAME BY BOAT! FIGHT BLANKA!";
-        }
+        if (npc.master_id == MasterId::Honda) return "SHADALOO RUFFIANS TRIED TO CRASH MY SUMO HALL! LET US TRAIN!";
+        if (npc.master_id == MasterId::Blanka) return "GRRR! STRANGE SOLDIERS IN CAPE CAME BY BOAT! FIGHT BLANKA!";
     } else if (ch == 3) {
-        if (npc.master_id == MasterId::Balrog) {
-            return "LOOKIN' FOR BISON'S HIDEOUT? BEAT ME FIRST, ROOKIE — IF YOU CAN!";
-        }
-        if (npc.master_id == MasterId::Zangief) {
-            return "BALROG GUARDS SHADALOO'S SECRETS IN THE VEGAS PIT! CRUSH HIM!";
-        }
-        if (npc.master_id == MasterId::Dhalsim) {
-            return "DARK PSYCHO POWER GATHERS IN THAILAND. PREPARE YOUR MIND AND BODY.";
-        }
+        if (npc.master_id == MasterId::Balrog) return "LOOKIN' FOR BISON'S HIDEOUT? BEAT ME IN THIS PIT FIRST, ROOKIE!";
+        if (npc.master_id == MasterId::Zangief) return "BALROG GUARDS SHADALOO'S SECRETS IN THE VEGAS PIT! CRUSH HIM!";
+        if (npc.master_id == MasterId::Dhalsim) return "DARK PSYCHO POWER GATHERS IN THAILAND. PREPARE YOUR MIND AND BODY.";
     } else if (ch == 4) {
-        if (npc.master_id == MasterId::Vega) {
-            return "YOU DARE ENTER SHADALOO STRONGHOLD? MY CLAW WILL END YOUR JOURNEY!";
-        }
-        if (npc.master_id == MasterId::Sagat) {
-            return "BEFORE YOU FACE BISON, PROVE YOU CAN WITHSTAND THE EMPEROR'S TIGER!";
-        }
+        if (npc.master_id == MasterId::Vega) return "YOU DARE ENTER SHADALOO STRONGHOLD? MY CLAW WILL END YOUR JOURNEY!";
+        if (npc.master_id == MasterId::Sagat) return "BEFORE YOU ENTER THE THRONE ROOM, SURVIVE THE EMPEROR'S TIGER!";
         if (npc.master_id == MasterId::Bison) {
-            if (st == 0) {
-                return "FOOL! DEFEAT MY GENERALS VEGA AND SAGAT BEFORE CHALLENGING ME!";
-            }
-            return "IMPRESSIVE... NOW WITNESS THE FULL WRATH OF PSYCHO POWER!";
+            return (st == 0)
+                ? "FOOL! DEFEAT MY GENERALS VEGA AND SAGAT OUTSIDE BEFORE CHALLENGING ME!"
+                : "IMPRESSIVE... NOW WITNESS THE FULL WRATH OF PSYCHO POWER!";
         }
     } else if (ch >= 5) {
-        if (npc.master_id == MasterId::Bison) {
-            return "THIS DEFEAT IS TEMPORARY... SHADALOO SHALL RISE AGAIN!";
-        }
-        if (npc.master_id == MasterId::Ryu) {
-            return "YOU DEFEATED BISON! NOW MASTER EVERY STYLE TO REACH TRUE STRENGTH!";
-        }
+        if (npc.master_id == MasterId::Bison) return "THIS DEFEAT IS TEMPORARY... SHADALOO SHALL RISE AGAIN!";
+        if (npc.master_id == MasterId::Ryu) return "YOU DEFEATED BISON! NOW MASTER EVERY STYLE TO REACH TRUE STRENGTH!";
     }
-
     return npc.talk_line;
 }
 
@@ -251,21 +223,21 @@ const char* world_get_chapter_title(uint8_t chapter) {
 const char* world_get_quest_objective(const WorldTourSave& data) {
     switch (data.story_chapter) {
         case 1:
-            if (data.story_step == 0) return "QUEST: TALK TO RYU AT SUZAKU DOJO";
-            if (data.story_step == 1) return "QUEST: DEFEAT KEN AT STREET RING";
-            return "QUEST: REPORT TO CHUN-LI AT ICPO PLAZA";
+            if (data.story_step == 0) return "QUEST: ENTER SUZAKU DOJO & TALK TO RYU";
+            if (data.story_step == 1) return "QUEST: ENTER FIGHT CLUB & DEFEAT KEN";
+            return "QUEST: ENTER ICPO HQ & REPORT TO CHUN-LI";
         case 2:
-            if (data.story_step == 0) return "QUEST: FLY TO HARBOR (TRIANGLE) & TALK TO GUILE";
-            return "QUEST: DEFEAT GUILE AT AIR FORCE BASE";
+            if (data.story_step == 0) return "QUEST: FLY TO HARBOR (TRI) & ENTER AIR HANGAR";
+            return "QUEST: DEFEAT GUILE INSIDE AIR HANGAR";
         case 3:
-            return "QUEST: FLY TO WORLD ARENA & DEFEAT BALROG";
+            return "QUEST: FLY TO WORLD ARENA & DEFEAT BALROG IN VEGAS PIT";
         case 4: {
             const bool vega_done = (data.masters_defeated_mask & (1u << static_cast<uint8_t>(MasterId::Vega))) != 0u;
             const bool sagat_done = (data.masters_defeated_mask & (1u << static_cast<uint8_t>(MasterId::Sagat))) != 0u;
-            if (!vega_done && !sagat_done) return "QUEST: DEFEAT VEGA & SAGAT IN SHADALOO HQ";
+            if (!vega_done && !sagat_done) return "QUEST: DEFEAT VEGA & SAGAT IN SHADALOO COURTYARD";
             if (!vega_done) return "QUEST: DEFEAT VEGA AT THE CLAW CAGE";
             if (!sagat_done) return "QUEST: DEFEAT SAGAT AT TIGER TEMPLE";
-            return "QUEST: DEFEAT M.BISON AT SHADALOO THRONE!";
+            return "QUEST: ENTER THRONE ROOM & DEFEAT M.BISON!";
         }
         default:
             return "FREE TOUR: MASTER ALL 12 WARRIORS & MOVES!";
@@ -291,16 +263,14 @@ bool world_master_can_teach_now(const WorldTourSave& data, MasterId mid) {
 int world_count_masters_defeated(const WorldTourSave& data) {
     int count = 0;
     for (uint8_t i = 0; i < 12; ++i) {
-        if ((data.masters_defeated_mask & (1u << i)) != 0u) {
-            ++count;
-        }
+        if ((data.masters_defeated_mask & (1u << i)) != 0u) ++count;
     }
     return count;
 }
 
-bool world_is_district_unlocked(const WorldTourSave& data, uint16_t map_id) {
-    if (map_id >= kNumDistricts) return false;
-    return (data.unlocked_districts_mask & (1u << map_id)) != 0u;
+bool world_is_district_unlocked(const WorldTourSave& data, uint16_t district_id) {
+    if (district_id >= kNumDistricts) return false;
+    return (data.unlocked_districts_mask & (1u << district_id)) != 0u;
 }
 
 void world_populate_district_npcs(WorldState& world, uint16_t map_id) {
@@ -308,62 +278,98 @@ void world_populate_district_npcs(WorldState& world, uint16_t map_id) {
     world.nearby_npc_idx = -1;
     world.active_npc_idx = -1;
 
-    switch (map_id % kNumDistricts) {
-        case 0:  // Metro City - Dojo District
-            world.npc_count = 4;
-            world.npcs[0] = make_master_npc(MasterId::Ryu,    "assets/stages/ryu.png",    2, 120,  72);
-            world.npcs[1] = make_master_npc(MasterId::ChunLi, "assets/stages/chunli.png", 2, 456,  72);
-            world.npcs[2] = make_master_npc(MasterId::Ken,    "assets/stages/ken.png",    2, 456, 328, "RIVAL");
-            world.npcs[3] = WorldNpc{
+    switch (map_id % kTotalMaps) {
+        // --- 4 EXTERIOR DISTRICTS ---
+        case MAP_METRO_CITY:
+            world.npc_count = 1;
+            world.npcs[0] = WorldNpc{
                 "DOJO DISCIPLE", "TRAINEE", false, MasterId::Ryu,
-                sf2::core::CharacterId::Ryu, "assets/stages/dojo.png", 1,
-                168, 344, FacingDir::Right,
+                sf2::core::CharacterId::Ryu, "assets/stages/dojo.png", 1, 12,
+                216, 360, FacingDir::Right,
                 198, 206, 224, 72, 132, 214,
-                "HEY ROOKIE! WANT A QUICK WARM-UP BOUT FOR EXTRA XP?"
+                "ENTER THE BUILDINGS TO MEET THE MASTERS! OR SPAR WITH ME FOR XP!"
             };
             break;
 
-        case 1:  // Pacific Harbor & Air Base
-            world.npc_count = 4;
-            world.npcs[0] = make_master_npc(MasterId::Guile,  "assets/stages/guile.png",  3, 120,  72);
-            world.npcs[1] = make_master_npc(MasterId::Honda,  "assets/stages/honda.png",  3, 456,  72);
-            world.npcs[2] = make_master_npc(MasterId::Blanka, "assets/stages/blanka.png", 3, 456, 328);
-            world.npcs[3] = WorldNpc{
+        case MAP_HARBOR_BASE:
+            world.npc_count = 2;
+            world.npcs[0] = make_master_npc(MasterId::Blanka, "assets/stages/blanka.png", 3, 456, 328);
+            world.npcs[1] = WorldNpc{
                 "DOCK BRAWLER", "STREET", false, MasterId::Guile,
-                sf2::core::CharacterId::Honda, "assets/stages/honda.png", 2,
+                sf2::core::CharacterId::Honda, "assets/stages/honda.png", 2, 13,
                 152, 328, FacingDir::Right,
                 142, 112, 74, 218, 92, 52,
-                "THESE DOCKS ARE TOUGH! CARE TO TEST YOUR GUARD?"
+                "GUILE IS INSIDE THE AIR HANGAR, AND HONDA IS IN THE SUMO HALL!"
             };
             break;
 
-        case 2:  // World Arena Grounds
-            world.npc_count = 4;
-            world.npcs[0] = make_master_npc(MasterId::Zangief, "assets/stages/zangief.png", 4, 120,  72);
-            world.npcs[1] = make_master_npc(MasterId::Dhalsim, "assets/stages/dhalsim.png", 4, 456,  72);
-            world.npcs[2] = make_master_npc(MasterId::Balrog,  "assets/stages/balrog.png",  4, 456, 328, "BOSS");
-            world.npcs[3] = WorldNpc{
+        case MAP_WORLD_ARENA:
+            world.npc_count = 2;
+            world.npcs[0] = make_master_npc(MasterId::Zangief, "assets/stages/zangief.png", 4, 152, 88);
+            world.npcs[1] = WorldNpc{
                 "ARENA FIGHTER", "STREET", false, MasterId::Zangief,
-                sf2::core::CharacterId::Zangief, "assets/stages/zangief.png", 3,
-                152, 328, FacingDir::Right,
+                sf2::core::CharacterId::Zangief, "assets/stages/zangief.png", 3, 14,
+                152, 344, FacingDir::Right,
                 186, 62, 68, 236, 198, 64,
-                "ONLY WORLD WARRIORS SURVIVE THIS ARENA! SHOW ME YOUR SKILL!"
+                "DHALSIM MEDITATES IN THE TEMPLE AND BALROG RUNS THE VEGAS PIT!"
             };
             break;
 
-        case 3:  // Shadaloo Stronghold
-        default:
-            world.npc_count = 4;
-            world.npcs[0] = make_master_npc(MasterId::Bison, "assets/stages/bison.png", 6, 320,  72, "OVERLORD");
-            world.npcs[1] = make_master_npc(MasterId::Vega,  "assets/stages/vega.png",  5, 120, 328, "GENERAL");
-            world.npcs[2] = make_master_npc(MasterId::Sagat, "assets/stages/sagat.png", 5, 488, 328, "GENERAL");
-            world.npcs[3] = WorldNpc{
+        case MAP_SHADALOO_HQ:
+            world.npc_count = 3;
+            world.npcs[0] = make_master_npc(MasterId::Vega,  "assets/stages/vega.png",  5, 120, 328, "GENERAL");
+            world.npcs[1] = make_master_npc(MasterId::Sagat, "assets/stages/sagat.png", 5, 488, 328, "GENERAL");
+            world.npcs[2] = WorldNpc{
                 "SHADALOO GUARD", "SOLDIER", false, MasterId::Bison,
-                sf2::core::CharacterId::Balrog, "assets/stages/balrog.png", 4,
+                sf2::core::CharacterId::Balrog, "assets/stages/balrog.png", 4, 15,
                 184, 216, FacingDir::Right,
                 56, 64, 92, 206, 44, 52,
-                "INTRUDER ALERT! YOU WILL NOT PASS INTO LORD BISON'S HALL!"
+                "INTRUDER! LORD BISON AWAITS BEYOND THE NORTH THRONE GATE!"
             };
+            break;
+
+        // --- 8 ENTERABLE INTERIOR ROOMS ---
+        case MAP_INT_DOJO:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Ryu, "assets/stages/ryu.png", 2, 160, 88);
+            break;
+
+        case MAP_INT_ICPO:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::ChunLi, "assets/stages/chunli.png", 2, 160, 88);
+            break;
+
+        case MAP_INT_FIGHT_CLUB:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Ken, "assets/stages/ken.png", 2, 160, 88, "RIVAL");
+            break;
+
+        case MAP_INT_HANGAR:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Guile, "assets/stages/guile.png", 3, 160, 88);
+            break;
+
+        case MAP_INT_SUMO_HALL:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Honda, "assets/stages/honda.png", 3, 160, 88);
+            break;
+
+        case MAP_INT_YOGA_TEMPLE:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Dhalsim, "assets/stages/dhalsim.png", 4, 160, 88);
+            break;
+
+        case MAP_INT_VEGAS_PIT:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Balrog, "assets/stages/balrog.png", 4, 160, 88, "BOSS");
+            break;
+
+        case MAP_INT_THRONE_ROOM:
+            world.npc_count = 1;
+            world.npcs[0] = make_master_npc(MasterId::Bison, "assets/stages/bison.png", 6, 160, 80, "OVERLORD");
+            break;
+
+        default:
             break;
     }
 }
@@ -373,21 +379,21 @@ void world_init(WorldState& world, bool try_load_save) {
     if (!try_load_save || !world_save_read(world.data)) {
         world_save_init_default(world.data);
     }
-    if (world.data.map_id >= kNumDistricts) {
-        world.data.map_id = 0;
+    if (world.data.map_id >= kTotalMaps) {
+        world.data.map_id = MAP_METRO_CITY;
     }
     if (world.data.story_chapter < 1 || world.data.story_chapter > 5) {
         world.data.story_chapter = 1;
     }
     world.data.unlocked_districts_mask |= 0x01u;
 
-    const auto& dinfo = district_get_info(world.data.map_id);
+    const auto& meta = map_get_meta(world.data.map_id);
     if (tilemap_rect_collides(world.data.map_id, world.data.player_x, world.data.player_y, kPlayerHalfW, kPlayerHalfH)) {
-        world.data.player_x = dinfo.spawn_x;
-        world.data.player_y = dinfo.spawn_y;
+        world.data.player_x = meta.spawn_x;
+        world.data.player_y = meta.spawn_y;
     }
     world_populate_district_npcs(world, world.data.map_id);
-    tilemap_update_camera(world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+    tilemap_update_camera(world.data.map_id, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
 }
 
 sf2::scene::SceneId world_update(
@@ -401,12 +407,9 @@ sf2::scene::SceneId world_update(
     out_play_blip = false;
     out_play_confirm = false;
 
-    if (world.toast_timer > 0) {
-        --world.toast_timer;
-    }
-    if (world.banner_timer > 0) {
-        --world.banner_timer;
-    }
+    if (world.toast_timer > 0) --world.toast_timer;
+    if (world.banner_timer > 0) --world.banner_timer;
+    if (world.warp_cooldown > 0) --world.warp_cooldown;
 
     const bool sq_now = poll.p1_input.has(sf2::core::kBtnLP);
     const bool sq_just_pressed = sq_now && !world.prev_customize_btn;
@@ -416,7 +419,37 @@ sf2::scene::SceneId world_update(
     const bool tri_just_pressed = tri_now && !world.prev_travel_btn;
     world.prev_travel_btn = tri_now;
 
-    // 0. WORLD_CREATE: First-Time Character Creation (Name, Style, Build, Outfit, Skin, Hair)
+    // Handle smooth room fade-out -> warp -> fade-in
+    if (current_scene == sf2::scene::SceneId::WORLD_EXPLORE && world.fade_phase != 0) {
+        world.is_walking = false;
+        if (world.fade_phase == 1) {
+            if (world.fade_alpha + 24 >= 255) {
+                world.fade_alpha = 255;
+                world.data.map_id = world.pending_warp.target_map;
+                world.data.player_x = world.pending_warp.target_x;
+                world.data.player_y = world.pending_warp.target_y;
+                world.data.player_facing = world.pending_warp.target_facing;
+                world_populate_district_npcs(world, world.data.map_id);
+                tilemap_update_camera(world.data.map_id, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+                world.warp_cooldown = 18;
+                world.fade_phase = 2;
+                const auto& meta = map_get_meta(world.data.map_id);
+                set_toast(world, meta.name, 110);
+            } else {
+                world.fade_alpha = static_cast<uint8_t>(world.fade_alpha + 24);
+            }
+        } else if (world.fade_phase == 2) {
+            if (world.fade_alpha <= 24) {
+                world.fade_alpha = 0;
+                world.fade_phase = 0;
+            } else {
+                world.fade_alpha = static_cast<uint8_t>(world.fade_alpha - 24);
+            }
+        }
+        return sf2::scene::SceneId::WORLD_EXPLORE;
+    }
+
+    // 0. WORLD_CREATE: First-Time Character Creation
     if (current_scene == sf2::scene::SceneId::WORLD_CREATE) {
         auto& av = world.data.avatar;
 
@@ -489,28 +522,25 @@ sf2::scene::SceneId world_update(
 
         if (poll.menu_confirm) {
             if (world.create_cursor == 0) {
-                // Enter inline arcade letter editor!
                 world.create_editing_name = true;
                 world.create_name_char_idx = 0;
-                if (av.name[0] == '\0') {
-                    avatar_set_name(av, "ROOKIE");
-                }
+                if (av.name[0] == '\0') avatar_set_name(av, "ROOKIE");
                 out_play_confirm = true;
             } else if (world.create_cursor == 6) {
                 trim_trailing_spaces(av.name, sizeof(av.name));
                 avatar_apply_creation_defaults(av);
                 world.data.avatar_created = 1;
-                world.data.map_id = 0;
-                const auto& d0 = district_get_info(0);
-                world.data.player_x = d0.spawn_x;
-                world.data.player_y = d0.spawn_y;
+                world.data.map_id = MAP_METRO_CITY;
+                const auto& m0 = map_get_meta(MAP_METRO_CITY);
+                world.data.player_x = m0.spawn_x;
+                world.data.player_y = m0.spawn_y;
                 world.data.story_chapter = 1;
                 world.data.story_step = 0;
                 world.data.unlocked_districts_mask = 0x01u;
-                world_populate_district_npcs(world, 0);
-                tilemap_update_camera(world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+                world_populate_district_npcs(world, MAP_METRO_CITY);
+                tilemap_update_camera(MAP_METRO_CITY, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
                 world_save_write(world.data);
-                set_banner(world, "CHAPTER 1: THE WANDERING ROOKIE", "SEEK MASTER RYU AT SUZAKU DOJO!", 240);
+                set_banner(world, "CHAPTER 1: THE WANDERING ROOKIE", "ENTER SUZAKU DOJO TO MEET MASTER RYU!", 240);
                 out_play_confirm = true;
                 return sf2::scene::SceneId::WORLD_EXPLORE;
             }
@@ -518,7 +548,7 @@ sf2::scene::SceneId world_update(
         return sf2::scene::SceneId::WORLD_CREATE;
     }
 
-    // 1. WORLD_EXPLORE: Top-Down Tile Movement, Wall Sliding, Camera & NPC Detection
+    // 1. WORLD_EXPLORE: Top-Down Tile Movement, Door Warps, Camera & NPC Detection
     if (current_scene == sf2::scene::SceneId::WORLD_EXPLORE) {
         if (poll.menu_back) {
             world_save_write(world.data);
@@ -533,7 +563,8 @@ sf2::scene::SceneId world_update(
         }
 
         if (tri_just_pressed) {
-            world.travel_cursor = static_cast<uint8_t>(world.data.map_id % kNumDistricts);
+            const auto& meta = map_get_meta(world.data.map_id);
+            world.travel_cursor = static_cast<uint8_t>(meta.parent_district % kNumDistricts);
             out_play_confirm = true;
             return sf2::scene::SceneId::WORLD_TRAVEL;
         }
@@ -562,7 +593,18 @@ sf2::scene::SceneId world_update(
             }
         }
 
-        tilemap_update_camera(world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+        // Check door / exit mat warp triggers!
+        if (world.warp_cooldown == 0) {
+            if (const WarpTrigger* warp = map_find_warp_at(world.data.map_id, world.data.player_x, world.data.player_y)) {
+                world.pending_warp = *warp;
+                world.fade_phase = 1;
+                world.fade_alpha = 0;
+                out_play_confirm = true;
+                return sf2::scene::SceneId::WORLD_EXPLORE;
+            }
+        }
+
+        tilemap_update_camera(world.data.map_id, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
 
         // Find nearest interactable NPC within radius
         world.nearby_npc_idx = -1;
@@ -590,23 +632,22 @@ sf2::scene::SceneId world_update(
                     npc.facing = (rdy >= 0) ? FacingDir::Down : FacingDir::Up;
                 }
 
-                // Story progression triggers on talk!
                 world.dialog_text = get_story_talk_line(world, npc);
                 if (npc.is_master) {
                     if (world.data.story_chapter == 1 && world.data.story_step == 0 && npc.master_id == MasterId::Ryu) {
                         world.data.story_step = 1;
                         world_save_write(world.data);
-                        set_toast(world, "OBJECTIVE UPDATED: CHALLENGE KEN AT STREET RING!", 180);
+                        set_toast(world, "OBJECTIVE: ENTER FIGHT CLUB & CHALLENGE KEN!", 180);
                     } else if (world.data.story_chapter == 1 && world.data.story_step == 2 && npc.master_id == MasterId::ChunLi) {
                         world.data.story_chapter = 2;
                         world.data.story_step = 0;
                         world.data.unlocked_districts_mask |= (1u << 1);
                         world_save_write(world.data);
-                        set_banner(world, "CHAPTER 2: SHADOWS AT THE HARBOR", "PACIFIC HARBOR UNLOCKED! PRESS TRIANGLE TO TRAVEL!", 240);
+                        set_banner(world, "CHAPTER 2: SHADOWS AT THE HARBOR", "PACIFIC HARBOR UNLOCKED! PRESS TRIANGLE TO FLY!", 240);
                     } else if (world.data.story_chapter == 2 && world.data.story_step == 0 && npc.master_id == MasterId::Guile) {
                         world.data.story_step = 1;
                         world_save_write(world.data);
-                        set_toast(world, "OBJECTIVE UPDATED: DEFEAT GUILE IN A SPAR!", 180);
+                        set_toast(world, "OBJECTIVE: DEFEAT GUILE INSIDE AIR HANGAR!", 180);
                     }
                 }
 
@@ -622,7 +663,7 @@ sf2::scene::SceneId world_update(
         return sf2::scene::SceneId::WORLD_EXPLORE;
     }
 
-    // 2. WORLD_DIALOG: Converse, Spar (FIGHT_1V1), or Learn Master Move
+    // 2. WORLD_DIALOG
     if (current_scene == sf2::scene::SceneId::WORLD_DIALOG) {
         if (world.active_npc_idx < 0 || world.active_npc_idx >= world.npc_count) {
             return sf2::scene::SceneId::WORLD_EXPLORE;
@@ -650,7 +691,6 @@ sf2::scene::SceneId world_update(
                 world.dialog_text = get_story_talk_line(world, npc);
                 out_play_blip = true;
             } else if (world.dialog_cursor == 1) {
-                // SPAR / FIGHT -> Transition cleanly to FIGHT_1V1!
                 out_fight = sf2::scene::FightRequest{};
                 out_fight.origin = sf2::scene::FightOrigin::WorldTour;
                 out_fight.p1_char = world.data.avatar.base_style;
@@ -718,7 +758,7 @@ sf2::scene::SceneId world_update(
         return sf2::scene::SceneId::WORLD_DIALOG;
     }
 
-    // 3. WORLD_CUSTOMIZE: All 12 Styles, Outfit/Skin/Hair, 4 Special Slots & 17-Master Roster
+    // 3. WORLD_CUSTOMIZE
     if (current_scene == sf2::scene::SceneId::WORLD_CUSTOMIZE) {
         if (poll.menu_back) {
             world_save_write(world.data);
@@ -768,7 +808,7 @@ sf2::scene::SceneId world_update(
         return sf2::scene::SceneId::WORLD_CUSTOMIZE;
     }
 
-    // 4. WORLD_TRAVEL: World Map Fast Travel between the 4 Districts
+    // 4. WORLD_TRAVEL
     if (current_scene == sf2::scene::SceneId::WORLD_TRAVEL) {
         if (poll.menu_back) {
             out_play_blip = true;
@@ -793,8 +833,9 @@ sf2::scene::SceneId world_update(
             world.data.player_x = dest.spawn_x;
             world.data.player_y = dest.spawn_y;
             world.data.player_facing = static_cast<uint8_t>(FacingDir::Down);
+            world.warp_cooldown = 12;
             world_populate_district_npcs(world, dest.id);
-            tilemap_update_camera(world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+            tilemap_update_camera(dest.id, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
             world_save_write(world.data);
             char buf[64] = {};
             std::snprintf(buf, sizeof(buf), "ARRIVED AT %s", dest.name);
@@ -836,11 +877,10 @@ void world_on_fight_complete(WorldState& world, const sf2::scene::FightResult& r
             world.data.masters_defeated_mask |= static_cast<uint16_t>(1u << m_idx);
         }
 
-        // Advance 5-Chapter Story Campaign on key victories!
         if (result.is_master_fight) {
             if (world.data.story_chapter == 1 && result.world_master == MasterId::Ken) {
                 world.data.story_step = 2;
-                set_toast(world, "KEN DEFEATED! REPORT TO CHUN-LI AT ICPO PLAZA!", 210);
+                set_toast(world, "KEN DEFEATED! REPORT TO CHUN-LI AT ICPO HQ!", 210);
             } else if (world.data.story_chapter == 2 && result.world_master == MasterId::Guile) {
                 world.data.story_chapter = 3;
                 world.data.story_step = 0;
@@ -856,7 +896,7 @@ void world_on_fight_complete(WorldState& world, const sf2::scene::FightResult& r
                 const bool sagat_done = (world.data.masters_defeated_mask & (1u << static_cast<uint8_t>(MasterId::Sagat))) != 0u;
                 if (vega_done && sagat_done && world.data.story_step == 0) {
                     world.data.story_step = 1;
-                    set_toast(world, "BOTH GENERALS FALLEN! CHALLENGE M.BISON AT THE THRONE!", 210);
+                    set_toast(world, "GENERALS FALLEN! ENTER THRONE ROOM & FACE M.BISON!", 210);
                 }
                 if (result.world_master == MasterId::Bison) {
                     world.data.story_chapter = 5;
@@ -882,7 +922,7 @@ void world_on_fight_complete(WorldState& world, const sf2::scene::FightResult& r
         set_toast(world, buf, 180);
     }
 
-    tilemap_update_camera(world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
+    tilemap_update_camera(world.data.map_id, world.data.player_x, world.data.player_y, world.cam_x, world.cam_y);
     world_save_write(world.data);
 }
 
