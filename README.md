@@ -4,6 +4,7 @@
 ![Language](https://img.shields.io/badge/C++-17-00599C?style=flat-square&logo=cplusplus&logoColor=white)
 ![SDK](https://img.shields.io/badge/SDK-pspdev%20%2B%20SDL2-4B8BBE?style=flat-square)
 ![Target](https://img.shields.io/badge/Target-60%2F84%20FPS%20Deterministic-2EA44F?style=flat-square)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D6T72CJFGG)
 
 Recriação nativa em **C++17** da engine de combate de **Street Fighter II Turbo** para o **PlayStation Portable (PSP)** utilizando **pspdev SDK**, **SDL2**, **SDL2_image** e **SDL2_mixer**, compilando diretamente para `EBOOT.PBP` com arte XMB (`ICON0.PNG` / `PIC1.PNG`), compatível com **PPSSPP** e hardware real (**PSP-1000/2000/3000**).
 
@@ -116,3 +117,11 @@ cmake --build build_host -j
 | **L + R** | Liga/desliga o overlay de hitboxes + *Input History* em tempo real |
 | **START** | Reinicia a luta / confirma nos menus |
 | **START + SELECT** | Sai do jogo com segurança |
+
+---
+
+## Apoie o Projeto / Support
+
+Se você curte esse projeto homebrew para PSP e quer apoiar o desenvolvimento contínuo, considere me pagar um café! ☕🎮
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D6T72CJFGG)
